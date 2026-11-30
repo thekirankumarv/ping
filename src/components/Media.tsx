@@ -48,6 +48,31 @@ function Pending({ m, ink }: { m: core.Msg; ink: Ink }) {
   return null;
 }
 
+// Stickers and GIFs sit on the chat background, without a bubble.
+export function StickerBody({ m, ink, size = 150 }: { m: core.Msg; ink: Ink; size?: number }) {
+  const t = useT();
+  const x = core.metaOf(m);
+  const busy = (m.mine && (m.status === 0 || x.failed)) || (!m.mine && !!x.path);
+  return (
+    <Pressable onLongPress={ink.hold} delayLongPress={260} style={{ width: size, height: size }}>
+      {x.local ? (
+        <Image source={{ uri: x.local }} contentFit="contain" autoplay style={{ flex: 1 }} />
+      ) : (
+        <View style={{ flex: 1, borderRadius: 24, backgroundColor: t.surface2, alignItems: 'center', justifyContent: 'center' }}>
+          {!busy && <Ionicons name="happy-outline" size={30} color={t.dim} />}
+        </View>
+      )}
+      {busy && (
+        <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 24, padding: 10 }}>
+            <Pending m={m} ink={{ ...ink, fg: '#fff', strong: '#fff' }} />
+          </View>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
 export function ImageBody({ m, ink, width, height }: { m: core.Msg; ink: Ink; width: number; height?: number }) {
   const t = useT();
   const x = core.metaOf(m);

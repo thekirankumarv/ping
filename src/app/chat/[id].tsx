@@ -21,7 +21,9 @@ import { Wallpaper } from '../../components/Wallpaper';
 import { ask, Btn, goBack, haptic, IconBtn, notify, Seg, Sheet, tap, toast, type IconName } from '../../components/ui';
 import * as core from '../../lib/core';
 import { useLive } from '../../lib/db';
-import { attachPreview, MAX_FILE, sendFile, sendImage, sendVoice } from '../../lib/media';
+import { attachPreview, MAX_FILE, sendFile, sendImage, sendSticker, sendVoice } from '../../lib/media';
+import { addSticker } from '../../lib/stickers';
+import { StickerSheet } from '../../components/Stickers';
 import { clearChatAlert } from '../../lib/push';
 import { sendTyping, usePeer } from '../../lib/relay';
 import { remind } from '../../lib/remind';
@@ -62,7 +64,7 @@ function Chat() {
   const [reply, setReply] = useState<core.Msg | null>(null);
   const [menu, setMenu] = useState<core.Msg | null>(null);
   const [flash, setFlash] = useState<string>();
-  const [sheet, setSheet] = useState<'timer' | 'attach' | 'remind' | null>(null);
+  const [sheet, setSheet] = useState<'timer' | 'attach' | 'remind' | 'stickers' | null>(null);
   const [remindFor, setRemindFor] = useState<core.Msg | null>(null);
   const [shots, setShots] = useState<string[]>([]);
   const [hd, setHd] = useState<'sd' | 'hd'>('sd');
@@ -404,6 +406,7 @@ function Chat() {
             onEdit={(mid, body) => core.edit(mid, body)}
             onAttach={() => setSheet('attach')}
             onCamera={camera}
+            onStickers={() => setSheet('stickers')}
             onVoice={(uri, dur, wave) => {
               sendVoice(id, uri, dur, wave, opts());
               sent();
@@ -432,6 +435,15 @@ function Chat() {
         )}
       </KeyboardAvoidingView>
 
+      <StickerSheet
+        visible={sheet === 'stickers'}
+        onClose={() => setSheet(null)}
+        onPick={(s) => {
+          setSheet(null);
+          sendSticker(id, s.uri, opts());
+        }}
+      />
+
       <MessageMenu
         m={menu}
         myReact={menu ? JSON.parse(menu.reacts)[me] : undefined}
@@ -449,6 +461,13 @@ function Chat() {
         onShare={(m) => {
           const x = core.metaOf(m);
           if (x.local) Sharing.shareAsync(x.local, { mimeType: x.mime });
+        }}
+        onSaveSticker={(m) => {
+          const local = core.metaOf(m).local;
+          if (local)
+            addSticker(local)
+              .then(() => toast('Saved to your stickers', 'happy'))
+              .catch(() => notify('Couldn’t save sticker', 'Please try again.'));
         }}
         onDeleteMe={(m) => core.deleteForMe([m.id])}
         onDeleteAll={(m) => core.deleteForEveryone(m.id)}

@@ -65,6 +65,16 @@ export async function postPhotoStory(uri: string, caption: string) {
   }
 }
 
+// The sticker stays in your collection; a copy goes out like a photo.
+export function sendSticker(chat: string, uri: string, o: Opts = {}) {
+  const copy = new File(Paths.cache, `${hex(8)}.webp`);
+  new File(uri).copySync(copy);
+  const id = core.addMedia(chat, 'sticker', { mime: 'image/webp', size: copy.size }, o);
+  if (!id) return;
+  core.setLocal(id, store(id, copy.uri, 'sticker.webp'));
+  upload(id, o.quiet);
+}
+
 export function sendFile(chat: string, f: { uri: string; name: string; size?: number; mimeType?: string }, o: Opts = {}) {
   const size = f.size ?? new File(f.uri).size;
   if (size > MAX_FILE) return 'too-big' as const;
@@ -159,7 +169,8 @@ async function pull(id: string, meta: core.Meta, name: string) {
 export async function fetchAll() {
   for (const m of core.toFetch()) {
     const meta = core.metaOf(m);
-    const local = await pull(m.id, meta, m.kind === 'image' ? 'photo.jpg' : m.kind === 'voice' ? 'voice.m4a' : (meta.name ?? 'file'));
+    const name = { image: 'photo.jpg', voice: 'voice.m4a', sticker: 'sticker.webp', gif: 'gif.webp' }[m.kind as string] ?? meta.name ?? 'file';
+    const local = await pull(m.id, meta, name);
     if (local && !core.message(m.id)?.gone) core.setLocal(m.id, local);
   }
   for (const st of core.storiesToFetch()) {

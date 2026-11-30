@@ -21,6 +21,7 @@ type Props = {
   onPin: (m: Msg) => void;
   onRemind: (m: Msg) => void;
   onShare: (m: Msg) => void;
+  onSaveSticker: (m: Msg) => void;
   onDeleteMe: (m: Msg) => void;
   onDeleteAll: (m: Msg) => void;
 };
@@ -50,6 +51,7 @@ export function MessageMenu(p: Props) {
   const extra: Action[] = [
     ...(m.body ? [['copy-outline', 'Copy', act(p.onCopy)] as Action] : []),
     ...(m.mine && !m.once ? [['create-outline', media ? 'Edit caption' : 'Edit', act(p.onEdit)] as Action] : []),
+    ...(m.kind === 'sticker' && metaOf(m).local ? [['happy-outline', 'Save to my stickers', act(p.onSaveSticker)] as Action] : []),
     ...(media && !m.once && metaOf(m).local ? [['share-outline', 'Share', act(p.onShare)] as Action] : []),
   ];
   const actions: Action[] = m.gone

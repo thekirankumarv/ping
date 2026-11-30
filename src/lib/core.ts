@@ -31,7 +31,7 @@ export type Contact = {
   members: string | null;
   owner: string | null;
 };
-export type Kind = 'text' | 'sys' | 'call' | 'image' | 'file' | 'voice';
+export type Kind = 'text' | 'sys' | 'call' | 'image' | 'file' | 'voice' | 'sticker' | 'gif' | 'location';
 export type Link = { url: string; title?: string; desc?: string; site?: string; thumb?: string };
 export type Meta = {
   name?: string;
@@ -245,7 +245,7 @@ export const blocked = () => db.all<Contact>("select * from contacts where state
 export const starred = (chat: string) => db.all<Msg>('select * from messages where chat = ? and star = 1 order by ts desc', chat);
 export const pinned = (chat: string) => db.all<Msg>('select * from messages where chat = ? and pin = 1 and gone = 0 order by ts desc', chat);
 export const media = (chat: string) =>
-  db.all<Msg>("select * from messages where chat = ? and kind in ('image', 'file', 'voice') and gone = 0 and once = 0 order by ts desc", chat);
+  db.all<Msg>("select * from messages where chat = ? and kind in ('image', 'gif', 'file', 'voice') and gone = 0 and once = 0 order by ts desc", chat);
 export const links = (chat: string) =>
   db.all<Msg>("select * from messages where chat = ? and kind = 'text' and gone = 0 and body like '%http%' order by ts desc", chat);
 export const search = (q: string) => {
@@ -295,6 +295,10 @@ export function summary(m: Msg) {
       return `📄 ${x.name ?? 'File'}${cap}`;
     case 'voice':
       return `🎤 Voice message (${duration(x.dur ?? 0)})`;
+    case 'sticker':
+      return '✨ Sticker';
+    case 'gif':
+      return `GIF${cap}`;
     default:
       return plain(m.body);
   }
@@ -707,7 +711,7 @@ export async function receive(rows: Row[], tr: Transport) {
   for (const [peer, ids] of delivered) send(peer, { t: 's', ids, s: 2 });
 }
 
-const KINDS: Kind[] = ['text', 'image', 'file', 'voice'];
+const KINDS: Kind[] = ['text', 'image', 'file', 'voice', 'sticker', 'gif', 'location'];
 
 function apply(from: string, pub: string, ev: Ev): string | void {
   const c = contact(from);

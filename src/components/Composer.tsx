@@ -71,6 +71,7 @@ type Props = {
   onType: (v: string) => void;
   onAttach: () => void;
   onCamera: () => void;
+  onStickers: () => void;
   onVoice: (uri: string, dur: number, wave: number[]) => void;
 };
 
@@ -262,6 +263,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
                 <Text style={{ color: t.accent, fontSize: 12, fontWeight: '800' }}>{ttlShort(eff)}</Text>
               </Pressable>
             )}
+            {!editing && !v && <IconBtn name="happy-outline" size={22} color={t.sub} label="Stickers" onPress={p.onStickers} />}
             {!editing && !v && <IconBtn name="attach" size={22} color={t.sub} label="Attach" onPress={p.onAttach} />}
             {!editing && !v && <IconBtn name="camera-outline" size={22} color={t.sub} label="Camera" onPress={p.onCamera} />}
           </View>

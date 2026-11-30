@@ -9,7 +9,7 @@ import { summary, type Msg } from '../lib/core';
 import { clock, left } from '../lib/time';
 import { useLook, useT } from '../lib/theme';
 import { Markdown } from './Markdown';
-import { AlbumBody, FileBody, ImageBody, LinkCard, OnceBody, VoiceBody, type Ink } from './Media';
+import { AlbumBody, FileBody, ImageBody, LinkCard, OnceBody, StickerBody, VoiceBody, type Ink } from './Media';
 import { haptic } from './ui';
 
 const LONG = 1200;
@@ -94,8 +94,9 @@ export const Bubble = memo(function Bubble(p: Props) {
 
   const mine = !!m.mine;
   const minimal = style === 'minimal';
-  const fg = mine && !minimal ? t.onAccent : t.text;
-  const on = mine && !minimal;
+  const bare = m.kind === 'sticker' && !m.gone;
+  const on = mine && !minimal && !bare;
+  const fg = on ? t.onAccent : t.text;
   const sub = on ? t.onAccentSub : t.sub;
   const strong = on ? t.onAccent : t.accent;
   const R = style === 'square' ? 8 : 20;
@@ -138,12 +139,12 @@ export const Bubble = memo(function Bubble(p: Props) {
               {
                 maxWidth: '84%',
                 borderRadius: R,
-                paddingHorizontal: tight ? 4 : 13,
-                paddingTop: tight ? 4 : 8,
-                paddingBottom: tight ? 4 : 6,
-                backgroundColor: minimal ? 'transparent' : mine ? t.mine : t.theirs,
+                paddingHorizontal: bare ? 0 : tight ? 4 : 13,
+                paddingTop: bare ? 0 : tight ? 4 : 8,
+                paddingBottom: bare ? 0 : tight ? 4 : 6,
+                backgroundColor: minimal || bare ? 'transparent' : mine ? t.mine : t.theirs,
                 overflow: 'hidden',
-                borderWidth: minimal || (!mine && !t.dark) ? 1 : 0,
+                borderWidth: !bare && (minimal || (!mine && !t.dark)) ? 1 : 0,
                 borderColor: minimal && mine ? t.accent + '66' : t.line,
                 transform: [{ scale: pressed ? 0.98 : 1 }],
               },
@@ -191,6 +192,7 @@ export const Bubble = memo(function Bubble(p: Props) {
                   ) : (
                     <ImageBody m={m} ink={ink} width={mediaW} />
                   ))}
+                {m.kind === 'sticker' && <StickerBody m={m} ink={ink} />}
                 {m.kind === 'file' && <FileBody m={m} ink={ink} />}
                 {m.kind === 'voice' && <VoiceBody m={m} ink={ink} />}
                 {!!m.body && (
@@ -215,15 +217,18 @@ export const Bubble = memo(function Bubble(p: Props) {
             )}
 
             <View
-              style={{
-                flexDirection: 'row',
-                alignSelf: 'flex-end',
-                alignItems: 'center',
-                gap: 4,
-                marginTop: 2,
-                paddingRight: tight ? 8 : 0,
-                paddingBottom: tight ? 2 : 0,
-              }}
+              style={[
+                {
+                  flexDirection: 'row',
+                  alignSelf: 'flex-end',
+                  alignItems: 'center',
+                  gap: 4,
+                  marginTop: 2,
+                  paddingRight: tight ? 8 : 0,
+                  paddingBottom: tight ? 2 : 0,
+                },
+                bare && { backgroundColor: t.surface2, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
+              ]}
             >
               {p.scheduled && (
                 <>
