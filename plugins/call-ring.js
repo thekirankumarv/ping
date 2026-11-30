@@ -1,5 +1,6 @@
-// Rings like a phone call while PING is closed: call pushes become an insistent, full-screen notification
-// that loops the ringtone until answered, cancelled by the caller, or 45 s pass.
+// Rings like a phone call while PING is in the background or closed: call pushes start RingService
+// (modules/ping-call), which loops the chosen ringtone with a full-screen notification until answered,
+// cancelled by the caller, or 45 s pass.
 // Message pushes become one notification per chat whose count goes up ("3 new messages") instead of stacking.
 // Message pushes also wake PING's JS headless (WakeService) to download the message, so the sender sees "delivered".
 // Other pushes go to expo-notifications.
@@ -15,12 +16,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
-import android.media.AudioAttributes
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.facebook.react.HeadlessJsTaskService
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
+import expo.modules.pingcall.RingService
 import org.json.JSONObject
 
 class CallMessagingService : ExpoFirebaseMessagingService() {
@@ -28,61 +31,37 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
     val data = remoteMessage.data["body"]?.let { runCatching { JSONObject(it) }.getOrNull() }
     val nm = getSystemService(NotificationManager::class.java)
     when {
-      data?.optBoolean("hush") == true -> nm.cancel(TAG, ID)
-      data?.optBoolean("call") == true -> if (!visible()) ring(nm, data.optString("text", "Incoming call"))
+      data?.optBoolean("hush") == true -> RingService.stop(this)
+      data?.optBoolean("call") == true -> if (!visible()) {
+        val video = data.optBoolean("video", data.optString("text").contains("video"))
+        RingService.start(this, if (video) "Incoming video call" else "Incoming call", data.optString("chat"), video)
+      }
       data?.optBoolean("msg") == true -> if (!visible()) {
-        message(nm, data.optString("chat"))
+        val chat = data.optString("chat")
         runCatching {
-          startService(Intent(this, WakeService::class.java))
+          startService(Intent(this, WakeService::class.java).putExtra("chat", chat))
           HeadlessJsTaskService.acquireWakeLockNow(this)
         }
+        // Chats with previews on: PING posts the message text itself (wake.ts), so no "N new messages" flashes first.
+        // If that hasn't shown within 8 s (no network, JS failed), fall back to the plain alert.
+        val at = System.currentTimeMillis()
+        if (previewChats().contains(chat))
+          Handler(Looper.getMainLooper()).postDelayed({
+            if (nm.activeNotifications.none { it.tag == "preview:$chat" && it.postTime >= at }) message(nm, chat)
+          }, 8_000)
+        else message(nm, chat)
       }
       else -> super.onMessageReceived(remoteMessage)
     }
   }
+
+  private fun previewChats() = getSharedPreferences("ping.previews", MODE_PRIVATE).getStringSet("chats", emptySet()) ?: emptySet()
 
   // On screen, the app rings itself from the offer it already has.
   private fun visible(): Boolean {
     val info = ActivityManager.RunningAppProcessInfo()
     ActivityManager.getMyMemoryState(info)
     return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
-  }
-
-  private fun ring(nm: NotificationManager, text: String) {
-    if (nm.getNotificationChannel(CHANNEL) == null) {
-      nm.createNotificationChannel(NotificationChannel(CHANNEL, "Calls", NotificationManager.IMPORTANCE_HIGH).apply {
-        setSound(
-          Uri.parse("android.resource://$packageName/raw/ring"),
-          AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build(),
-        )
-        enableVibration(true)
-        vibrationPattern = longArrayOf(0, 600, 900, 600, 900, 600, 900, 600)
-        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-      })
-    }
-    val open = PendingIntent.getActivity(
-      this, 0, packageManager.getLaunchIntentForPackage(packageName)?.putExtra(CALL_EXTRA, true),
-      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    val icon = resources.getIdentifier("notification_icon", "drawable", packageName).takeIf { it != 0 } ?: applicationInfo.icon
-    val n = NotificationCompat.Builder(this, CHANNEL)
-      .setSmallIcon(icon)
-      .setColor(0xFFC6FF3A.toInt())
-      .setContentTitle("PING")
-      .setContentText(text)
-      .setPriority(NotificationCompat.PRIORITY_MAX)
-      .setCategory(NotificationCompat.CATEGORY_CALL)
-      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .setContentIntent(open)
-      .setFullScreenIntent(open, true)
-      .setAutoCancel(true)
-      .setTimeoutAfter(45_000)
-      .build()
-    n.flags = n.flags or Notification.FLAG_INSISTENT
-    nm.notify(TAG, ID, n)
   }
 
   // The count lives on the notification itself: once it is opened or swiped away, the next message starts again at 1.
@@ -121,9 +100,6 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
 
   companion object {
     const val CALL_EXTRA = "ping.call"
-    const val CHANNEL = "calls"
-    const val TAG = "ping-call"
-    const val ID = 1
     const val MSG_CHANNEL = "messages"
     const val MSG_TAG = "ping-chat:"
     const val MSG_ID = 2
@@ -141,7 +117,8 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
 
 class WakeService : HeadlessJsTaskService() {
-  override fun getTaskConfig(intent: Intent?) = HeadlessJsTaskConfig("PingWake", Arguments.createMap(), 20_000, true)
+  override fun getTaskConfig(intent: Intent?) =
+    HeadlessJsTaskConfig("PingWake", Arguments.fromBundle(intent?.extras ?: android.os.Bundle()), 20_000, true)
 }
 `;
 

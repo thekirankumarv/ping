@@ -1,14 +1,14 @@
 import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { Camera } from 'expo-camera';
 import { router } from 'expo-router';
-import { AppState, Vibration } from 'react-native';
+import { AppState } from 'react-native';
 import InCallManager from 'react-native-incall-manager';
 import { mediaDevices, MediaStream, RTCIceCandidate, RTCPeerConnection, RTCSessionDescription } from 'react-native-webrtc';
 import { create } from 'zustand';
-import { startCallService, stopCallService } from '../../modules/ping-call';
+import { ring, startCallService, stopCallService, stopRinging } from '../../modules/ping-call';
 import * as core from './core';
 import { randomBytes } from './crypto';
-import { callPush, clearCallAlerts, hushPush } from './push';
+import { callPush, hushPush } from './push';
 import { handleSignals, signal } from './relay';
 import { duration } from './time';
 
@@ -152,14 +152,14 @@ export async function startCall(peer: string, video: boolean) {
     // Always push: "online" lags minutes behind a swiped-away app. The phone's ringer skips it if PING is on screen.
     const token = core.contact(peer)?.push;
     pushed = !!token;
-    callPush(token, core.myId(), video ? 'Incoming video call' : 'Incoming call');
+    callPush(token, core.myId(), video);
     // A phone woken by the push missed the first offer; keep offering (with gathered candidates) until it rings.
     resend = setInterval(() => {
       const sdp = pc?.localDescription?.sdp;
       // Also while ringing: their phone may have been killed after it rang, and reopening it needs the offer again.
       const { phase } = get();
       if ((phase === 'calling' || phase === 'ringing') && sdp) send({ t: 'offer', cid, sdp, video });
-    }, 3000);
+    }, 1500);
     timer = setTimeout(() => finish(get().phase === 'ringing' ? 'No answer' : 'Not reachable', true), RING_MS);
   } catch (e) {
     finish(e instanceof Error && (e.message === 'mic' || e.message === 'camera') ? 'Permission needed' : 'Couldn’t start call', true);
@@ -170,8 +170,7 @@ export async function accept() {
   const c = get();
   if (c.phase !== 'incoming' || !offer) return;
   clearTimeout(timer); // the 45 s "missed" timer from ringing
-  InCallManager.stopRingtone();
-  Vibration.cancel();
+  stopRinging();
   set({ phase: 'connecting' });
   try {
     const local = await media(c.video);
@@ -226,14 +225,6 @@ function log(c: Call, why: string) {
   core.logCall(c.peer, `Missed ${kind.toLowerCase()}`, false);
 }
 
-// Rings on screen and silences the notification ringer, which can't be heard over the app.
-function ring() {
-  void clearCallAlerts();
-  InCallManager.stopRingtone();
-  InCallManager.startRingtone('_DEFAULT_', [0, 600, 900], 'playback', 40);
-  Vibration.vibrate([0, 600, 900], true);
-}
-
 function finish(note: string, tell: boolean, why: 'hangup' | 'decline' | 'busy' = 'hangup') {
   const c = get();
   if (c.phase === 'idle' || c.phase === 'ended') return;
@@ -251,12 +242,10 @@ function finish(note: string, tell: boolean, why: 'hangup' | 'decline' | 'busy' 
   dc = null;
   offer = null;
   pending = [];
-  InCallManager.stopRingtone();
+  stopRinging();
   if (c.muted) InCallManager.setMicrophoneMute(false);
   InCallManager.stop();
   stopCallService();
-  Vibration.cancel();
-  void clearCallAlerts();
   if (c.peer) log(c, note);
   set({ phase: 'ended', note, local: null, remote: null });
   setTimeout(() => get().phase === 'ended' && set(IDLE), 1500);
@@ -283,7 +272,7 @@ async function onSig(peer: string, box: string) {
     pending = [];
     set({ ...IDLE, phase: 'incoming', cid: s.cid, peer, video: s.video, outgoing: false, speaker: s.video });
     signal(peer, core.sealFor(peer, { t: 'ring', cid: s.cid } satisfies Sig));
-    // In the background Android blocks the app's own ring and screen; the full-screen call notification rings instead.
+    // In the background the push rings instead (RingService), with the notification to open PING from.
     if (AppState.currentState === 'active') ring();
     timer = setTimeout(() => finish('Missed', false), RING_MS);
     router.push({ pathname: '/call/[id]', params: { id: peer } });

@@ -2,7 +2,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+  <uses-permission android:name="android.permission.VIBRATE" />
   <application>
     <service android:name="expo.modules.pingcall.CallService" android:exported="false" android:foregroundServiceType="microphone|camera" />
+    <service android:name="expo.modules.pingcall.RingService" android:exported="false" android:foregroundServiceType="shortService" />
   </application>
 </manifest>

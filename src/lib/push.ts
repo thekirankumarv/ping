@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import { AndroidAudioContentType, AndroidAudioUsage, AndroidImportance, AndroidNotificationVisibility } from 'expo-notifications';
+import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notifications';
 import { AppState } from 'react-native';
 
 export const PUSH_PREFS = 'ping.push.json';
@@ -26,18 +26,17 @@ export async function registerPush(): Promise<string | null> {
       vibrationPattern: [0, 180, 120, 180],
       lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
     });
-    // Android takes sound from the channel, not the push, and plays it once: ring.mp3 is ~36s to cover the ring window.
-    await Notifications.setNotificationChannelAsync('calls', {
-      name: 'Calls',
-      importance: AndroidImportance.MAX,
-      sound: 'ring.mp3',
-      audioAttributes: { usage: AndroidAudioUsage.NOTIFICATION_RINGTONE, contentType: AndroidAudioContentType.SONIFICATION },
-      vibrationPattern: [0, 600, 900, 600, 900, 600, 900, 600],
-      lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
-    });
-    // Rich previews replace the "N new messages" alert that already buzzed, so they stay silent.
-    await Notifications.setNotificationChannelAsync('previews', {
+    // Calls ring from modules/ping-call now (the chosen ringtone at ringtone volume); this channel only played a quiet tone.
+    await Notifications.deleteNotificationChannelAsync('calls');
+    // A new message's preview alerts; updating one (after a reply, or other chats caught up) stays silent.
+    await Notifications.setNotificationChannelAsync('preview-alerts', {
       name: 'Message previews',
+      importance: AndroidImportance.MAX,
+      vibrationPattern: [0, 180, 120, 180],
+      lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
+    });
+    await Notifications.setNotificationChannelAsync('previews', {
+      name: 'Message preview updates',
       importance: AndroidImportance.HIGH,
       sound: null,
       enableVibrate: false,
@@ -78,28 +77,26 @@ export function clearChatAlert(chat: string) {
 }
 
 // Decrypted on this phone, for contacts the user opted in: who wrote, what they wrote, and a reply box.
-export async function showPreview(chat: string, title: string, lines: string[]) {
+export async function showPreview(chat: string, title: string, lines: string[], alert = false) {
   await Notifications.scheduleNotificationAsync({
     identifier: `preview:${chat}`,
     content: { title, body: lines.join('\n'), data: { chat }, categoryIdentifier: 'reply' },
-    trigger: { channelId: 'previews' },
+    trigger: { channelId: alert ? 'preview-alerts' : 'previews' },
   });
   Notifications.dismissNotificationAsync(`expo-notifications://foreign_notifications?tag=ping-chat:${chat}&id=2`).catch(() => {});
 }
 
 // Data-only on purpose: a push with a title is shown by Android itself while PING is closed (one beep),
 // a data-only one reaches the native ringer (plugins/call-ring.js), which rings until answered.
-export function callPush(to: string | null | undefined, chat: string, text: string) {
+export function callPush(to: string | null | undefined, chat: string, video: boolean) {
   if (!to) return;
   fetch('https://exp.host/--/api/v2/push/send', {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ to, priority: 'high', data: { chat, call: true, text } }),
+    // text: for phones still on 1.0.4 or older, which read it for the notification.
+    body: JSON.stringify({ to, priority: 'high', data: { chat, call: true, video, text: video ? 'Incoming video call' : 'Incoming call' } }),
   }).catch(() => {});
 }
-
-// The native ringer (plugins/call-ring.js) posts the call alert; dismissing it stops the ringtone.
-export const clearCallAlerts = () => Notifications.dismissNotificationAsync('expo-notifications://foreign_notifications?tag=ping-call&id=1').catch(() => {});
 
 // Stops the closed phone ringing when the caller gives up first.
 export function hushPush(to: string | null | undefined, chat: string) {

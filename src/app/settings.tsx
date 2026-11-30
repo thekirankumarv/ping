@@ -2,8 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
+import { pickRingtone, ringtoneName } from '../../modules/ping-call';
 import { Bubble } from '../components/Bubble';
 import { Mark } from '../components/Mark';
 import { ask, busy, Card, choose, confirm, Header, notify, Row, Screen, Section, Seg, tap, toast } from '../components/ui';
@@ -54,6 +56,7 @@ export default function Settings() {
   const lock = useAppLock((s) => s.on);
   const code = useMe((m) => m.code);
   const blocked = useLive(core.blocked, '');
+  const [tone, setTone] = useState(ringtoneName);
   const usage = useLive(() => [...core.usage()].sort((a, b) => b[1].bytes - a[1].bytes), '');
   const total = usage.reduce((n, [, u]) => n + u.bytes, 0);
 
@@ -163,6 +166,20 @@ export default function Settings() {
           ]}
           value={String(look.font)}
           onChange={(f) => setLook({ font: Number(f) })}
+        />
+      </Card>
+
+      <Section title="Calls" />
+      <Card>
+        <Row
+          icon="musical-notes-outline"
+          title="Call ringtone"
+          sub={tone}
+          onPress={() =>
+            pickRingtone()
+              .then((name) => name && setTone(name))
+              .catch(() => notify('Couldn’t open ringtones', 'Please try again.'))
+          }
         />
       </Card>
 

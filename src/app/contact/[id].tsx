@@ -10,6 +10,7 @@ import { openFile } from '../../components/Media';
 import { WALLS } from '../../components/Wallpaper';
 import { ask, Card, Chip, Chips, confirm, Header, Row, Screen, Section, Sheet, tap, toast } from '../../components/ui';
 import { useMe } from '../../lib/boot';
+import { setPreviewChats } from '../../../modules/ping-call';
 import * as core from '../../lib/core';
 import { safetyNumber, unb64 } from '../../lib/crypto';
 import { useLive } from '../../lib/db';
@@ -133,7 +134,7 @@ export default function ContactInfo() {
             right={
               <Switch
                 value={!!c.preview}
-                onValueChange={(v) => (tap(), core.setPreview(id, v))}
+                onValueChange={(v) => (tap(), core.setPreview(id, v), setPreviewChats(core.previewIds()))}
                 trackColor={{ true: t.accent, false: t.surface2 }}
                 thumbColor="#fff"
               />

@@ -224,6 +224,7 @@ export const previews = () =>
     .all<Contact>("select * from contacts where preview = 1 and state = 'ok'")
     .map((c) => ({ c, msgs: db.all<Msg>('select * from messages where chat = ? and mine = 0 and status < 3 and gone = 0 order by ts desc limit 5', c.id) }))
     .filter((p) => p.msgs.length);
+export const previewIds = () => db.all<{ id: string }>("select id from contacts where preview = 1 and state = 'ok'").map((r) => r.id);
 export function setStoryHidden(id: string, hide: boolean) {
   db.run('update contacts set hide = ? where id = ?', hide ? 1 : 0, id);
   changed(id);

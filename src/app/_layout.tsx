@@ -21,6 +21,7 @@ import { boot, setup, useMe } from '../lib/boot';
 import { usePrivacy } from '../lib/privacy';
 import { DISPLAY, useT } from '../lib/theme';
 import { Mark } from '../components/Mark';
+import { RingingBanner } from '../components/Ringing';
 
 // Fonts are embedded at build time (expo-font plugin); the splash stays up until boot decides what to show.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -134,7 +135,8 @@ export default function Root() {
   }, [noShots]);
   useEffect(() => {
     const data = lastTap?.notification.request.content.data;
-    if (state === 'ready' && typeof data?.chat === 'string')
+    // A reply typed into the notification is sent by wake.ts without opening the chat.
+    if (state === 'ready' && typeof data?.chat === 'string' && lastTap?.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER)
       router.push({ pathname: '/chat/[id]', params: { id: data.chat, ...(typeof data.jump === 'string' ? { jump: data.jump } : {}) } });
   }, [lastTap, state]);
 
@@ -163,6 +165,7 @@ export default function Root() {
           ) : (
             <View style={{ flex: 1, backgroundColor: t.bg }} />
           )}
+          {state === 'ready' && <RingingBanner />}
           <ToastHost />
           <BusyHost />
           <DialogHost />

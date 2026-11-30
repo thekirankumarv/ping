@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
+import { AppState } from 'react-native';
 import * as core from './core';
 import { sql } from './db';
 import { loadKeys } from './identity';
@@ -20,22 +21,40 @@ export async function ready() {
 }
 
 // Started natively by a message push while PING is closed: download what arrived so the sender sees "delivered",
-// then show the text for contacts the user opted in.
-export async function wake() {
+// then show the text for contacts the user opted in. Only the chat the push was for alerts; the rest update quietly.
+export async function wake(data?: { chat?: string }) {
   if (!(await ready())) return;
   await catchUp();
-  for (const { c, msgs } of core.previews()) await showPreview(c.id, c.label, msgs.reverse().map(core.summary)).catch(() => {});
+  for (const { c, msgs } of core.previews()) await showPreview(c.id, c.label, msgs.reverse().map(core.summary), c.id === data?.chat).catch(() => {});
 }
 
-// Reply typed into a preview notification: send it, mark their messages read, then clear the
-// notification (Android keeps the reply box spinning until it changes).
-TaskManager.defineTask<Notifications.NotificationTaskPayload>(REPLY_TASK, async ({ data }) => {
-  if (!data || !('actionIdentifier' in data) || data.actionIdentifier !== 'reply') return;
-  const chat = data.notification.request.content.data?.chat;
-  const text = data.userText?.trim();
-  if (typeof chat !== 'string' || !text || !(await ready())) return;
+// Reply typed into a preview notification: send it, mark their messages read, and show it under their
+// messages in the notification, like WhatsApp (Android keeps the reply box spinning until the notification changes).
+async function reply(r: Notifications.NotificationResponse) {
+  // The background task gets the notification's data still as a JSON string (dataString); the listener gets it parsed.
+  const content = r.notification.request.content as typeof r.notification.request.content & { dataString?: string };
+  const chat = content.data?.chat ?? (content.dataString ? JSON.parse(content.dataString).chat : undefined);
+  const text = r.userText?.trim();
+  if (r.actionIdentifier !== 'reply' || typeof chat !== 'string' || !text || !(await ready())) return;
+  const theirs =
+    core
+      .previews()
+      .find((p) => p.c.id === chat)
+      ?.msgs.reverse()
+      .map(core.summary) ?? [];
   core.sendText(chat, text);
   core.markRead(chat);
   await catchUp();
-  clearChatAlert(chat);
+  const c = core.contact(chat);
+  if (c) await showPreview(chat, c.label, [...theirs, `You: ${text}`]).catch(() => clearChatAlert(chat));
+  else clearChatAlert(chat);
+}
+
+// Android hands a notification reply to only one of these: the task while PING is in the background or
+// closed, the listener while it is on screen.
+TaskManager.defineTask<Notifications.NotificationTaskPayload>(REPLY_TASK, async ({ data }) => {
+  if (data && 'actionIdentifier' in data) await reply(data);
+});
+Notifications.addNotificationResponseReceivedListener((r) => {
+  if (AppState.currentState === 'active') void reply(r);
 });

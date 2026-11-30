@@ -6,6 +6,7 @@ import { forgetKeys, loadKeys } from './identity';
 import { startMedia, wipeMedia } from './media';
 import { readPrefs, writePrefs } from './prefs';
 import { PUSH_PREFS as PUSH, registerPush } from './push';
+import { setPreviewChats } from '../../modules/ping-call';
 import { deleteAccount, regenerateCode, register, savedIdent, start } from './relay';
 
 type Me = { state: 'loading' | 'welcome' | 'ready'; uid: string; code: string; pub: string };
@@ -19,6 +20,7 @@ function go(uid: string, code: string, pub: string) {
   started = true;
   core.init(sql, { id: uid, secret, push: (readPrefs(PUSH).token as string) ?? null });
   core.ensureSelf(pub);
+  setPreviewChats(core.previewIds());
   start(uid);
   startMedia();
   startCalls();
