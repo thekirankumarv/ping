@@ -36,7 +36,10 @@ async function compress(uri: string, hd = false) {
   return { uri: out.uri, meta: { w, h, size: new File(out.uri).size, mime: 'image/jpeg', thumb: tiny.base64 } };
 }
 
+export const isGif = (uri: string) => /\.gif$/i.test(uri);
+
 export async function sendImage(chat: string, uri: string, o: Opts = {}) {
+  if (isGif(uri)) return sendSticker(chat, uri, o);
   const img = await compress(uri, o.hd);
   const id = core.addMedia(chat, 'image', img.meta, o);
   if (!id) return;
@@ -64,11 +67,14 @@ export async function postPhotoStory(uri: string, caption: string) {
 }
 
 export function sendSticker(chat: string, uri: string, o: Opts = {}) {
-  const copy = new File(Paths.cache, `${hex(8)}.webp`);
+  const kind = isGif(uri) ? 'gif' : 'sticker';
+  const ext = kind === 'gif' ? 'gif' : 'webp';
+  const copy = new File(Paths.cache, `${hex(8)}.${ext}`);
   new File(uri).copySync(copy);
-  const id = core.addMedia(chat, 'sticker', { mime: 'image/webp', size: copy.size }, o);
+  if (copy.size > MAX_FILE) return copy.delete();
+  const id = core.addMedia(chat, kind, { mime: `image/${ext}`, size: copy.size }, o);
   if (!id) return;
-  core.setLocal(id, store(id, copy.uri, 'sticker.webp'));
+  core.setLocal(id, store(id, copy.uri, `${kind}.${ext}`));
   upload(id, o.quiet);
 }
 
@@ -166,7 +172,7 @@ async function pull(id: string, meta: core.Meta, name: string) {
 export async function fetchAll() {
   for (const m of core.toFetch()) {
     const meta = core.metaOf(m);
-    const name = { image: 'photo.jpg', voice: 'voice.m4a', sticker: 'sticker.webp', gif: 'gif.webp' }[m.kind as string] ?? meta.name ?? 'file';
+    const name = { image: 'photo.jpg', voice: 'voice.m4a', sticker: 'sticker.webp', gif: 'gif.gif' }[m.kind as string] ?? meta.name ?? 'file';
     const local = await pull(m.id, meta, name);
     if (local && !core.message(m.id)?.gone) core.setLocal(m.id, local);
   }

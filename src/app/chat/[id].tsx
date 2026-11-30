@@ -467,9 +467,9 @@ function Chat() {
       <StickerSheet
         visible={sheet === 'stickers'}
         onClose={() => setSheet(null)}
-        onPick={(s) => {
+        onPick={(uri) => {
           setSheet(null);
-          sendSticker(id, s.uri, opts());
+          sendSticker(id, uri, opts());
         }}
       />
 

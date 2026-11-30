@@ -95,7 +95,7 @@ export const Bubble = memo(function Bubble(p: Props) {
 
   const mine = !!m.mine;
   const minimal = style === 'minimal';
-  const bare = m.kind === 'sticker' && !m.gone;
+  const bare = (m.kind === 'sticker' || m.kind === 'gif') && !m.gone;
   const on = mine && !minimal && !bare;
   const fg = on ? t.onAccent : t.text;
   const sub = on ? t.onAccentSub : t.sub;
@@ -202,6 +202,7 @@ export const Bubble = memo(function Bubble(p: Props) {
                     <ImageBody m={m} ink={ink} width={mediaW} />
                   ))}
                 {m.kind === 'sticker' && <StickerBody m={m} ink={ink} />}
+                {m.kind === 'gif' && <StickerBody m={m} ink={ink} size={200} />}
                 {m.kind === 'location' && <LocationBody m={m} ink={ink} width={Math.min(mediaW, 260)} now={p.now} />}
                 {m.kind === 'file' && <FileBody m={m} ink={ink} />}
                 {m.kind === 'voice' && <VoiceBody m={m} ink={ink} />}

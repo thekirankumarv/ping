@@ -15,14 +15,23 @@ function save(list: Sticker[]) {
   writePrefs(PREFS, { list });
 }
 
-export async function addSticker(uri: string) {
+export async function addSticker(uri: string, fav = false) {
   dir.create({ intermediates: true, idempotent: true });
+  if (/\.gif$/i.test(uri)) {
+    const f = new File(dir, `${hex(8)}.gif`);
+    new File(uri).copySync(f);
+    return keep(f.uri, fav);
+  }
   const src = await ImageManipulator.manipulate(uri).renderAsync();
   const w = Math.round(src.width * Math.min(1, 512 / Math.max(src.width, src.height)));
   const out = await (await ImageManipulator.manipulate(uri).resize({ width: w }).renderAsync()).saveAsync({ compress: 0.85, format: SaveFormat.WEBP });
   const f = new File(dir, `${hex(8)}.webp`);
   new File(out.uri).moveSync(f);
-  const s: Sticker = { id: hex(8), uri: f.uri, fav: false, ts: Date.now() };
+  return keep(f.uri, fav);
+}
+
+function keep(uri: string, fav: boolean) {
+  const s: Sticker = { id: hex(8), uri, fav, ts: Date.now() };
   save([s, ...useStickers.getState().list]);
   return s;
 }
