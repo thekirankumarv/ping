@@ -5,7 +5,7 @@
 <h1 align="center">PING</h1>
 
 <p align="center">
-  <b>Private chat for a few people.</b><br>
+  <b>Private, end-to-end encrypted chat.</b><br>
   No phone number, no name, no email. Connect by code, link or QR.<br>
   Chats live on the phone, everything on the wire is end-to-end encrypted, and the whole thing runs on free tiers.
 </p>
@@ -45,7 +45,7 @@
 
 ## Why PING
 
-Most messengers want your phone number and keep a copy of who you talk to. PING is built for a small circle of people who want none of that:
+Most messengers want your phone number and keep a copy of who you talk to. PING asks for none of that:
 
 - **No account details.** You get a random 8-character code. Share it, someone sends a request, you accept.
 - **Your phone is the database.** Messages, contacts and stories are stored in SQLite on the device. The relay only holds sealed messages until the other phone collects them, then deletes them.
