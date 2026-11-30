@@ -5,6 +5,7 @@ import { AppState, Vibration } from 'react-native';
 import InCallManager from 'react-native-incall-manager';
 import { mediaDevices, MediaStream, RTCIceCandidate, RTCPeerConnection, RTCSessionDescription } from 'react-native-webrtc';
 import { create } from 'zustand';
+import { startCallService, stopCallService } from '../../modules/ping-call';
 import * as core from './core';
 import { randomBytes } from './crypto';
 import { callPush, clearCallAlerts, hushPush } from './push';
@@ -99,6 +100,8 @@ function connect(stream: MediaStream) {
     if (s) set({ remote: s });
   });
   p.addEventListener('connectionstatechange', () => {
+    console.log('call state', p.connectionState, p.iceConnectionState);
+    if (p.connectionState === 'connected') void route(p);
     if (p !== pc) return;
     clearTimeout(drop);
     if (p.connectionState === 'connected' && get().phase !== 'live') {
@@ -116,6 +119,16 @@ function connect(stream: MediaStream) {
   return p;
 }
 
+// Logs which path carried the call (host = same network, srflx = direct through NAT, relay = TURN).
+async function route(p: RTCPeerConnection) {
+  const stats: Map<string, Record<string, unknown>> = await p.getStats().catch(() => new Map());
+  const all = [...stats.values()];
+  const chosen = all.find((s) => s.type === 'transport')?.selectedCandidatePairId;
+  const pair = all.find((s) => (chosen ? s.id === chosen : s.type === 'candidate-pair' && s.state === 'succeeded'));
+  const kind = (id: unknown) => all.find((s) => s.id === id)?.candidateType;
+  console.log('call route', pair ? `${kind(pair.localCandidateId)} -> ${kind(pair.remoteCandidateId)}` : 'unknown');
+}
+
 async function flushIce() {
   const queued = pending.filter((s) => s.t === 'ice');
   pending = [];
@@ -129,6 +142,7 @@ export async function startCall(peer: string, video: boolean) {
   try {
     const local = await media(video);
     set({ local });
+    startCallService(core.contact(peer)?.label ?? 'PING', video);
     const p = connect(local);
     const o = await p.createOffer({});
     await p.setLocalDescription(o);
@@ -142,7 +156,9 @@ export async function startCall(peer: string, video: boolean) {
     // A phone woken by the push missed the first offer; keep offering (with gathered candidates) until it rings.
     resend = setInterval(() => {
       const sdp = pc?.localDescription?.sdp;
-      if (get().phase === 'calling' && sdp) send({ t: 'offer', cid, sdp, video });
+      // Also while ringing: their phone may have been killed after it rang, and reopening it needs the offer again.
+      const { phase } = get();
+      if ((phase === 'calling' || phase === 'ringing') && sdp) send({ t: 'offer', cid, sdp, video });
     }, 3000);
     timer = setTimeout(() => finish(get().phase === 'ringing' ? 'No answer' : 'Not reachable', true), RING_MS);
   } catch (e) {
@@ -160,6 +176,7 @@ export async function accept() {
   try {
     const local = await media(c.video);
     set({ local });
+    startCallService(core.contact(c.peer)?.label ?? 'PING', c.video);
     const p = connect(local);
     await p.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: offer }));
     await flushIce();
@@ -209,6 +226,14 @@ function log(c: Call, why: string) {
   core.logCall(c.peer, `Missed ${kind.toLowerCase()}`, false);
 }
 
+// Rings on screen and silences the notification ringer, which can't be heard over the app.
+function ring() {
+  void clearCallAlerts();
+  InCallManager.stopRingtone();
+  InCallManager.startRingtone('_DEFAULT_', [0, 600, 900], 'playback', 40);
+  Vibration.vibrate([0, 600, 900], true);
+}
+
 function finish(note: string, tell: boolean, why: 'hangup' | 'decline' | 'busy' = 'hangup') {
   const c = get();
   if (c.phase === 'idle' || c.phase === 'ended') return;
@@ -229,6 +254,7 @@ function finish(note: string, tell: boolean, why: 'hangup' | 'decline' | 'busy' 
   InCallManager.stopRingtone();
   if (c.muted) InCallManager.setMicrophoneMute(false);
   InCallManager.stop();
+  stopCallService();
   Vibration.cancel();
   void clearCallAlerts();
   if (c.peer) log(c, note);
@@ -258,11 +284,7 @@ async function onSig(peer: string, box: string) {
     set({ ...IDLE, phase: 'incoming', cid: s.cid, peer, video: s.video, outgoing: false, speaker: s.video });
     signal(peer, core.sealFor(peer, { t: 'ring', cid: s.cid } satisfies Sig));
     // In the background Android blocks the app's own ring and screen; the full-screen call notification rings instead.
-    if (AppState.currentState === 'active') {
-      void clearCallAlerts();
-      InCallManager.startRingtone('_DEFAULT_', [0, 600, 900], 'playback', 40);
-      Vibration.vibrate([0, 600, 900], true);
-    }
+    if (AppState.currentState === 'active') ring();
     timer = setTimeout(() => finish('Missed', false), RING_MS);
     router.push({ pathname: '/call/[id]', params: { id: peer } });
     return;
@@ -295,6 +317,8 @@ async function onSig(peer: string, box: string) {
 
 export function startCalls() {
   handleSignals((peer, box) => void onSig(peer, box));
-  // Opened from the call notification: the screen is up, so its ringtone can stop.
-  AppState.addEventListener('change', (st) => st === 'active' && get().phase === 'incoming' && void clearCallAlerts());
+  // Opened from the call notification: keep ringing, now from the app, until answered or declined.
+  AppState.addEventListener('change', (st) => {
+    if (st === 'active' && get().phase === 'incoming') ring();
+  });
 }

@@ -5,6 +5,7 @@ import { File } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as ScreenCapture from 'expo-screen-capture';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
@@ -20,7 +21,9 @@ import { boot, setup, useMe } from '../lib/boot';
 import { usePrivacy } from '../lib/privacy';
 import { DISPLAY, useT } from '../lib/theme';
 import { Mark } from '../components/Mark';
-import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold, useFonts } from '@expo-google-fonts/space-grotesk';
+
+// Fonts are embedded at build time (expo-font plugin); the splash stays up until boot decides what to show.
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const ease = Easing.out(Easing.cubic);
 
@@ -116,11 +119,13 @@ export default function Root() {
   const state = useMe((m) => m.state);
   const noShots = usePrivacy((p) => p.noScreenshots);
   const lastTap = Notifications.useLastNotificationResponse();
-  const [fonts] = useFonts({ SpaceGrotesk_700Bold, SpaceGrotesk_600SemiBold });
 
   useEffect(() => {
-    boot();
+    boot().catch(() => SplashScreen.hideAsync());
   }, []);
+  useEffect(() => {
+    if (state !== 'loading') SplashScreen.hideAsync().catch(() => {});
+  }, [state]);
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(t.bg);
   }, [t]);
@@ -140,11 +145,11 @@ export default function Root() {
       <KeyboardProvider>
         <ThemeProvider value={theme}>
           <StatusBar style={t.dark ? 'light' : 'dark'} />
-          {!fonts ? (
-            <View style={{ flex: 1, backgroundColor: t.bg }} />
-          ) : state === 'ready' ? (
+          {state === 'ready' ? (
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: 'ios_from_right' }}>
               <Stack.Screen name="index" options={{ animation: 'fade' }} />
+              {/* One screen per chat: a double tap, a notification or a link brings the open chat forward instead of stacking copies that back has to walk through. */}
+              <Stack.Screen name="chat/[id]" dangerouslySingular={(_, params) => params.id as string} />
               <Stack.Screen name="add" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="read/[id]" options={{ animation: 'fade_from_bottom' }} />
               <Stack.Screen name="media/[id]" options={{ animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />

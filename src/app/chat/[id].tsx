@@ -22,12 +22,14 @@ import { ask, Btn, goBack, haptic, IconBtn, notify, Seg, Sheet, tap, toast, type
 import * as core from '../../lib/core';
 import { useLive } from '../../lib/db';
 import { attachPreview, MAX_FILE, sendFile, sendImage, sendVoice } from '../../lib/media';
+import { clearChatAlert } from '../../lib/push';
 import { sendTyping, usePeer } from '../../lib/relay';
 import { remind } from '../../lib/remind';
 import { dayLabel, laterPicks, lastSeen, sameDay, TTLS, when } from '../../lib/time';
 import { ChatPreset, DISPLAY, isPreset, useT } from '../../lib/theme';
 
 const JOIN_MS = 5 * 60_000;
+const ALBUM_MS = 60_000;
 type Pick = 'photos' | 'camera' | 'doc';
 const ATTACH: [IconName, string, string, Pick][] = [
   ['images', 'Photos', '#4F8BFF', 'photos'],
@@ -82,10 +84,13 @@ function Chat() {
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
+      clearChatAlert(id);
       if (AppState.currentState === 'active') core.markRead(id);
       const sub = AppState.addEventListener('change', (st) => {
-        if (st === 'active') core.markRead(id);
-        else core.leave(id);
+        if (st === 'active') {
+          core.markRead(id);
+          clearChatAlert(id);
+        } else core.leave(id);
       });
       return () => {
         focused.current = false;
@@ -104,6 +109,22 @@ function Chat() {
   }, [c?.shots]);
 
   const byId = useMemo(() => new Map(msgs.map((m) => [m.id, m])), [msgs]);
+  // Photos sent back to back without a caption or reply show as one album on the newest of them.
+  const albums = useMemo(() => {
+    const lead = new Map<string, core.Msg[]>();
+    const hidden = new Set<string>();
+    const bare = (m: core.Msg) => m.kind === 'image' && !m.once && !m.gone && !m.body && !m.reply;
+    for (let i = 0; i < msgs.length;) {
+      let j = i + 1;
+      while (j < msgs.length && bare(msgs[i]) && bare(msgs[j]) && msgs[j].mine === msgs[i].mine && msgs[j - 1].ts - msgs[j].ts < ALBUM_MS) j++;
+      if (j - i > 1) {
+        lead.set(msgs[i].id, msgs.slice(i, j).reverse());
+        for (const m of msgs.slice(i + 1, j)) hidden.add(m.id);
+      }
+      i = j;
+    }
+    return { lead, hidden };
+  }, [msgs]);
   const jumpTo = useCallback(
     (mid: string) => {
       const index = msgs.findIndex((m) => m.id === mid);
@@ -274,7 +295,9 @@ function Chat() {
           contentContainerStyle={{ paddingTop: 10, paddingBottom: 12 }}
           ListHeaderComponent={peer.typing ? <TypingBubble /> : undefined}
           renderItem={({ item: m, index }) => {
-            const older = msgs[index + 1];
+            if (albums.hidden.has(m.id)) return null;
+            const album = albums.lead.get(m.id);
+            const older = msgs[index + (album?.length ?? 1)];
             const newer = msgs[index - 1];
             const near = (a?: core.Msg) =>
               !!a &&
@@ -312,6 +335,7 @@ function Chat() {
                   joinTop={!newDay && near(older)}
                   joinBottom={near(newer) && sameDay(newer!.ts, m.ts)}
                   quoted={q}
+                  album={album}
                   quotedName={q ? nameOf(q) : ''}
                   flash={flash === m.id}
                   fresh={m.ts > opened}

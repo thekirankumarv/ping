@@ -9,7 +9,7 @@ import { summary, type Msg } from '../lib/core';
 import { clock, left } from '../lib/time';
 import { useLook, useT } from '../lib/theme';
 import { Markdown } from './Markdown';
-import { FileBody, ImageBody, LinkCard, OnceBody, VoiceBody, type Ink } from './Media';
+import { AlbumBody, FileBody, ImageBody, LinkCard, OnceBody, VoiceBody, type Ink } from './Media';
 import { haptic } from './ui';
 
 const LONG = 1200;
@@ -22,6 +22,8 @@ type Props = {
   joinTop: boolean;
   joinBottom: boolean;
   quoted?: Msg | null;
+  // Photos sent together, oldest first; this bubble stands for all of them.
+  album?: Msg[];
   quotedName: string;
   flash: boolean;
   fresh: boolean;
@@ -181,7 +183,14 @@ export const Bubble = memo(function Bubble(p: Props) {
               </View>
             ) : (
               <View style={long ? { maxHeight: 420, overflow: 'hidden' } : undefined}>
-                {m.kind === 'image' && (m.once ? <OnceBody m={m} ink={ink} /> : <ImageBody m={m} ink={ink} width={mediaW} />)}
+                {m.kind === 'image' &&
+                  (p.album ? (
+                    <AlbumBody album={p.album} ink={ink} width={mediaW} onHold={(a) => (haptic.medium(), p.onMenu(a))} />
+                  ) : m.once ? (
+                    <OnceBody m={m} ink={ink} />
+                  ) : (
+                    <ImageBody m={m} ink={ink} width={mediaW} />
+                  ))}
                 {m.kind === 'file' && <FileBody m={m} ink={ink} />}
                 {m.kind === 'voice' && <VoiceBody m={m} ink={ink} />}
                 {!!m.body && (

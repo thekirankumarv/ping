@@ -11,6 +11,7 @@ import { haptic, notify } from './ui';
 const OPTIONS = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 48_000, isMeteringEnabled: true };
 const BARS = 36;
 const TAP_MS = 350;
+let micOk = false;
 
 function bars(levels: number[]) {
   if (!levels.length) return [];
@@ -28,9 +29,16 @@ function bars(levels: number[]) {
 export function useRecorder(onDone: (uri: string, dur: number, wave: number[]) => void) {
   const rec = useAudioRecorder(OPTIONS);
   const state = useAudioRecorderState(rec, 100);
-  const [mode, setMode] = useState<'idle' | 'hold' | 'locked'>('idle');
+  const [mode, setModeState] = useState<'idle' | 'hold' | 'locked'>('idle');
+  // A quick tap fires press in and out before React re-renders, so the handlers read the ref, not the state.
+  const now = useRef(mode);
+  const setMode = (m: typeof mode) => {
+    now.current = m;
+    setModeState(m);
+  };
   const levels = useRef<number[]>([]);
   const pressAt = useRef(0);
+  const lockedAt = useRef(0);
   const starting = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
@@ -38,14 +46,19 @@ export function useRecorder(onDone: (uri: string, dur: number, wave: number[]) =
   }, [state.durationMillis, state.metering, state.isRecording, mode]);
 
   const start = async () => {
-    const perm = await requestRecordingPermissionsAsync();
-    if (!perm.granted) {
+    if (!micOk) micOk = (await requestRecordingPermissionsAsync()).granted;
+    if (!micOk) {
       notify('Microphone needed', 'Allow microphone access in Settings to send voice messages.');
       return false;
     }
     stopVoice();
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-    await rec.prepareToRecordAsync();
+    try {
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await rec.prepareToRecordAsync();
+    } catch {
+      micOk = false; // permission revoked or mic busy; ask again next time
+      return false;
+    }
     levels.current = [];
     rec.record();
     haptic.medium();
@@ -53,9 +66,11 @@ export function useRecorder(onDone: (uri: string, dur: number, wave: number[]) =
   };
 
   const finish = async (send: boolean) => {
+    if (now.current === 'idle') return;
+    if (!send) haptic.rigid();
+    setMode('idle');
     const ok = await starting.current;
     starting.current = null;
-    setMode('idle');
     if (!ok) return;
     const dur = rec.currentTime;
     await rec.stop();
@@ -69,18 +84,23 @@ export function useRecorder(onDone: (uri: string, dur: number, wave: number[]) =
   return {
     mode,
     pressIn: () => {
-      if (mode === 'locked') return;
+      if (now.current !== 'idle') return;
       pressAt.current = Date.now();
       setMode('hold');
       starting.current = start();
     },
     pressOut: () => {
-      if (mode !== 'hold') return;
+      if (now.current !== 'hold') return;
       if (Date.now() - pressAt.current < TAP_MS) {
-        starting.current?.then((ok) => setMode(ok ? 'locked' : 'idle'));
+        // Locked straight away so the bin and send show at once; a refused microphone drops back to idle.
+        setMode('locked');
+        lockedAt.current = Date.now();
+        haptic.light();
+        starting.current?.then((ok) => !ok && setMode('idle'));
       } else finish(true);
     },
-    send: () => finish(true),
+    // The tap that locks also fires onPress; only a later tap sends.
+    send: () => Date.now() - lockedAt.current > TAP_MS && finish(true),
     cancel: () => finish(false),
     secs: state.durationMillis / 1000,
     level: state.metering === undefined ? 0 : Math.max(0, (state.metering + 55) / 55),
@@ -115,8 +135,9 @@ export function RecordingBar({ r }: { r: ReturnType<typeof useRecorder> }) {
         <Pressable
           onPress={r.cancel}
           accessibilityLabel="Discard recording"
-          hitSlop={6}
-          style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+          hitSlop={10}
+          android_ripple={{ color: t.red + '33', borderless: true, radius: 22 }}
+          style={({ pressed }) => ({ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.85 : 1 }] })}
         >
           <Ionicons name="trash-outline" size={21} color={t.red} />
         </Pressable>

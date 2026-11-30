@@ -48,11 +48,11 @@ function Pending({ m, ink }: { m: core.Msg; ink: Ink }) {
   return null;
 }
 
-export function ImageBody({ m, ink, width }: { m: core.Msg; ink: Ink; width: number }) {
+export function ImageBody({ m, ink, width, height }: { m: core.Msg; ink: Ink; width: number; height?: number }) {
   const t = useT();
   const x = core.metaOf(m);
   const ratio = x.w && x.h ? x.h / x.w : 0.75;
-  const h = Math.max(120, Math.min(width * ratio, 360));
+  const h = height ?? Math.max(120, Math.min(width * ratio, 360));
   const busy = (m.mine && (m.status === 0 || x.failed)) || (!m.mine && !!x.path);
   const missing = x.cleared || (!x.local && !busy);
   return (
@@ -86,6 +86,33 @@ export function ImageBody({ m, ink, width }: { m: core.Msg; ink: Ink; width: num
         </View>
       )}
     </Pressable>
+  );
+}
+
+// Photos sent together: a 2-column grid of up to four, the last one showing how many more there are.
+export function AlbumBody({ album, ink, width, onHold }: { album: core.Msg[]; ink: Ink; width: number; onHold: (m: core.Msg) => void }) {
+  const shown = album.slice(0, 4);
+  const more = album.length - shown.length;
+  const cell = (width - 4) / 2;
+  return (
+    <View style={{ width, flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+      {shown.map((a, i) => {
+        const wide = shown.length === 3 && i === 2;
+        return (
+          <View key={a.id}>
+            <ImageBody m={a} ink={{ ...ink, hold: () => onHold(a) }} width={wide ? width : cell} height={cell} />
+            {more > 0 && i === 3 && (
+              <View
+                pointerEvents="none"
+                style={{ position: 'absolute', inset: 0, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }}>+{more}</Text>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
   );
 }
 

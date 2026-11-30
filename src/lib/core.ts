@@ -25,6 +25,8 @@ export type Contact = {
   wall: string | null;
   shots: 0 | 1;
   hide: 0 | 1;
+  // Show their messages, with a reply box, in notifications on this phone.
+  preview: 0 | 1;
 };
 export type Kind = 'text' | 'sys' | 'call' | 'image' | 'file' | 'voice';
 export type Link = { url: string; title?: string; desc?: string; site?: string; thumb?: string };
@@ -125,6 +127,7 @@ const COLUMNS: Record<string, [string, string][]> = {
     ['wall', 'text'],
     ['shots', 'integer not null default 0'],
     ['hide', 'integer not null default 0'],
+    ['preview', 'integer not null default 0'],
   ],
   messages: [
     ['meta', 'text'],
@@ -211,6 +214,16 @@ export function chats(): ChatRow[] {
 }
 // Who gets new stories: connected contacts not hidden from them.
 export const storyAudience = () => connected().filter((id) => !contact(id)?.hide);
+export function setPreview(id: string, on: boolean) {
+  db.run('update contacts set preview = ? where id = ?', on ? 1 : 0, id);
+  changed(id);
+}
+// Chats whose unread messages should show in a notification, newest few first.
+export const previews = () =>
+  db
+    .all<Contact>("select * from contacts where preview = 1 and state = 'ok'")
+    .map((c) => ({ c, msgs: db.all<Msg>('select * from messages where chat = ? and mine = 0 and status < 3 and gone = 0 order by ts desc limit 5', c.id) }))
+    .filter((p) => p.msgs.length);
 export function setStoryHidden(id: string, hide: boolean) {
   db.run('update contacts set hide = ? where id = ?', hide ? 1 : 0, id);
   changed(id);

@@ -5,13 +5,12 @@ import { sql, wipeLocal } from './db';
 import { forgetKeys, loadKeys } from './identity';
 import { startMedia, wipeMedia } from './media';
 import { readPrefs, writePrefs } from './prefs';
-import { registerPush } from './push';
+import { PUSH_PREFS as PUSH, registerPush } from './push';
 import { deleteAccount, regenerateCode, register, savedIdent, start } from './relay';
 
 type Me = { state: 'loading' | 'welcome' | 'ready'; uid: string; code: string; pub: string };
 export const useMe = create<Me>()(() => ({ state: 'loading', uid: '', code: '', pub: '' }));
 
-const PUSH = 'ping.push.json';
 let secret: Uint8Array;
 
 let started = false;

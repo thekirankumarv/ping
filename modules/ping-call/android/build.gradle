@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.kiran.ping'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.pingcall"
+}
+
+dependencies {
+  implementation 'androidx.appcompat:appcompat:1.7.1'
+}

@@ -125,6 +125,21 @@ export default function ContactInfo() {
             />
           }
         />
+        {!self && (
+          <Row
+            icon="notifications-outline"
+            title="Show messages in notifications"
+            sub="Read and reply without opening PING. Only on this phone"
+            right={
+              <Switch
+                value={!!c.preview}
+                onValueChange={(v) => (tap(), core.setPreview(id, v))}
+                trackColor={{ true: t.accent, false: t.surface2 }}
+                thumbColor="#fff"
+              />
+            }
+          />
+        )}
       </Card>
 
       <Section title="Chat colour" />

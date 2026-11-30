@@ -135,12 +135,19 @@ async function drain() {
   }
 }
 
-export function flushSoon() {
+// Always push: presence lags when their app just went to the background, which used to skip the alert.
+// Their phone drops it while PING is on screen.
+const flushNow = () =>
   serial(async () => {
-    const pinged = await core.flush(transport);
     const me = core.myId();
-    for (const p of pinged) if (!useNet.getState().online[p]) sendPush(core.contact(p)?.push, me);
+    for (const p of await core.flush(transport)) sendPush(core.contact(p)?.push, me);
   });
+export const flushSoon = () => void flushNow();
+
+// Runs while PING is closed (see wake.ts): fetch what arrived, then send the "delivered" receipts it queued.
+export async function catchUp() {
+  await serial(drain);
+  await flushNow();
 }
 
 // Presence and typing ride on one broadcast channel per contact.
