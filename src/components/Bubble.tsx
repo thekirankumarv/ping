@@ -148,7 +148,7 @@ export const Bubble = memo(function Bubble(p: Props) {
                 paddingTop: bare ? 0 : tight ? 4 : 8,
                 paddingBottom: bare ? 0 : tight ? 4 : 6,
                 backgroundColor: minimal || bare ? 'transparent' : mine ? t.mine : t.theirs,
-                overflow: 'hidden',
+                overflow: bare ? 'visible' : 'hidden',
                 borderWidth: !bare && (minimal || (!mine && !t.dark)) ? 1 : 0,
                 borderColor: minimal && mine ? t.accent + '66' : t.line,
                 transform: [{ scale: pressed ? 0.98 : 1 }],
@@ -240,7 +240,7 @@ export const Bubble = memo(function Bubble(p: Props) {
                   paddingRight: tight ? 8 : 0,
                   paddingBottom: tight ? 2 : 0,
                 },
-                bare && { backgroundColor: t.surface2, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
+                bare && { backgroundColor: t.surface2, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2, marginTop: 4 },
               ]}
             >
               {p.scheduled && (
