@@ -15,7 +15,8 @@ export function StickerSheet({ visible, onClose, onPick }: { visible: boolean; o
   const favs = all.filter((s) => s.fav);
   const [tab, setTab] = useState<'fav' | 'all' | 'gif'>(favs.length ? 'fav' : 'all');
   const list = tab === 'fav' ? favs : all;
-  const cell = (Math.min(width, 520) - 40 - 3 * 10) / 4;
+  const inner = Math.min(width, 520) - 42;
+  const cell = Math.floor((inner - 3 * 10) / 4);
   const [q, setQ] = useState('');
   const [gifs, setGifs] = useState<Gif[] | null>(null);
   const [getting, setGetting] = useState<string | null>(null);
@@ -105,7 +106,7 @@ export function StickerSheet({ visible, onClose, onPick }: { visible: boolean; o
                   onLongPress={() => (haptic.medium(), fetchGif(g, (uri) => addSticker(uri, true).then(() => toast('Added to favourites', 'star'))))}
                   accessibilityLabel="GIF"
                   style={{
-                    width: Math.floor((Math.min(width, 520) - 40 - 6) / 2),
+                    width: Math.floor((inner - 6) / 2),
                     height: 110,
                     borderRadius: 10,
                     overflow: 'hidden',
