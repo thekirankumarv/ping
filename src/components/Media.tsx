@@ -97,8 +97,8 @@ export function LocationBody({ m, ink, width, now }: { m: core.Msg; ink: Ink; wi
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8 }}>
         {on && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.green }} />}
-        <Text style={{ color: ink.fg, fontWeight: '700', fontSize: 14, flex: 1 }}>{label}</Text>
-        {on && <Text style={{ color: ink.sub, fontSize: 12 }}>{ago ? `${ago} min ago` : 'now'}</Text>}
+        <Text style={{ color: t.text, fontWeight: '700', fontSize: 14, flex: 1 }}>{label}</Text>
+        {on && <Text style={{ color: t.sub, fontSize: 12 }}>{ago ? `${ago} min ago` : 'now'}</Text>}
       </View>
     </Pressable>
   );
