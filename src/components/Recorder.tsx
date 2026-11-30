@@ -25,12 +25,11 @@ function bars(levels: number[]) {
   return out.map((v) => Math.round((v / max) * 100) / 100);
 }
 
-// Hold the mic to record and release to send; a quick tap locks recording on with send and discard buttons.
 export function useRecorder(onDone: (uri: string, dur: number, wave: number[]) => void) {
   const rec = useAudioRecorder(OPTIONS);
   const state = useAudioRecorderState(rec, 100);
   const [mode, setModeState] = useState<'idle' | 'hold' | 'locked'>('idle');
-  // A quick tap fires press in and out before React re-renders, so the handlers read the ref, not the state.
+  // A quick tap fires press in and out before a re-render, so handlers read the ref.
   const now = useRef(mode);
   const setMode = (m: typeof mode) => {
     now.current = m;
@@ -56,7 +55,7 @@ export function useRecorder(onDone: (uri: string, dur: number, wave: number[]) =
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await rec.prepareToRecordAsync();
     } catch {
-      micOk = false; // permission revoked or mic busy; ask again next time
+      micOk = false;
       return false;
     }
     levels.current = [];
@@ -92,7 +91,6 @@ export function useRecorder(onDone: (uri: string, dur: number, wave: number[]) =
     pressOut: () => {
       if (now.current !== 'hold') return;
       if (Date.now() - pressAt.current < TAP_MS) {
-        // Locked straight away so the bin and send show at once; a refused microphone drops back to idle.
         setMode('locked');
         lockedAt.current = Date.now();
         haptic.light();

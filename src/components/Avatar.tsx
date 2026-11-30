@@ -21,7 +21,6 @@ type Props = {
   icon?: ComponentProps<typeof Ionicons>['name'];
 };
 
-// With `story` set, an active story draws a ring and a tap opens it.
 export function Avatar({ seed, label, size = 48, online, self, ring, story, icon = 'bookmark' }: Props) {
   const t = useT();
   const dot = Math.max(10, size * 0.26);

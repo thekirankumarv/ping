@@ -1,7 +1,6 @@
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { create } from 'zustand';
 
-// One player for every voice message; starting another stops the current one.
 type Voice = { id: string | null; pos: number; playing: boolean; rate: number };
 export const useVoice = create<Voice>()(() => ({ id: null, pos: 0, playing: false, rate: 1 }));
 

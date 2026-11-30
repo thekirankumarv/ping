@@ -17,7 +17,6 @@ type Backup = {
   messages: Record<string, unknown>[];
 };
 
-// Chats, contacts and identity; photos and files stay out to keep the file small.
 export async function makeBackup(password: string) {
   const { uid, code } = savedIdent();
   const { secret } = await loadKeys();

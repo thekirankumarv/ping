@@ -21,9 +21,6 @@ import android.os.Vibrator
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
-// Rings for an incoming call like the phone app: the chosen ringtone (the phone's own by default) at ringtone
-// volume, looping with vibration, until answered, declined, cancelled by the caller, or 45 s pass.
-// Follows the phone's ringer switch: silent stays silent, vibrate only vibrates.
 class RingService : Service() {
   private val stop = Handler(Looper.getMainLooper())
 
@@ -56,7 +53,7 @@ class RingService : Service() {
 
   private fun alert(text: String): Notification {
     val nm = getSystemService(NotificationManager::class.java)
-    // Silent channel: the sound comes from the player above, so it follows ringtone volume and the chosen tone.
+    // Silent channel: the player makes the sound, so ringtone volume applies.
     if (nm.getNotificationChannel(CHANNEL) == null)
       nm.createNotificationChannel(NotificationChannel(CHANNEL, "Incoming calls", NotificationManager.IMPORTANCE_HIGH).apply {
         setSound(null, null)
@@ -94,15 +91,13 @@ class RingService : Service() {
   }
 }
 
-// The ringtone picked in PING's settings; none means the phone's own ringtone.
 object Ring {
   private var player: MediaPlayer? = null
 
-  // Who is calling, from the push, while it rings: PING shows it before the call itself arrives over the network.
   var caller: String? = null
   var video = false
 
-  // Plays once even if both the push ringer and the open app ask for it.
+  // Plays once even if both the push ringer and the open app ask.
   fun play(context: Context) {
     if (player != null) return
     val mode = context.getSystemService(AudioManager::class.java).ringerMode
@@ -113,7 +108,6 @@ object Ring {
       .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
       .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
       .build()
-    // A picked tone that can't be read any more (deleted, moved) falls back to the phone's ringtone, then PING's own.
     val tones = listOfNotNull(uri(context), RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), Uri.parse("android.resource://${context.packageName}/raw/ring"))
     for (uri in tones) {
       val p = MediaPlayer()

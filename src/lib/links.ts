@@ -1,4 +1,4 @@
-// Link detection and previews, built on the sender's phone so the recipient never contacts the site.
+// Previews are built on the sender's phone so the recipient never contacts the site.
 import type { Link } from './core';
 
 export const firstUrl = (text: string) => /https?:\/\/[^\s<>"'`)\]]+/i.exec(text)?.[0]?.replace(/[.,!?;:]+$/, '');

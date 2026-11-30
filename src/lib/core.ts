@@ -25,9 +25,8 @@ export type Contact = {
   wall: string | null;
   shots: 0 | 1;
   hide: 0 | 1;
-  // Show their messages, with a reply box, in notifications on this phone.
   preview: 0 | 1;
-  // Groups are chats too: JSON roster of members (null for a person), and who created it.
+  // Groups: JSON roster (null for a person).
   members: string | null;
   owner: string | null;
 };
@@ -42,7 +41,6 @@ export type Meta = {
   dur?: number;
   wave?: number[];
   thumb?: string;
-  // Remote copy, until the recipient has downloaded it.
   path?: string;
   key?: string;
   local?: string;
@@ -55,7 +53,6 @@ export type Meta = {
   call?: CallInfo;
   loc?: Loc;
 };
-// A shared location. Live ones keep updating until `until`; `at` is when this fix was taken.
 export type Loc = { lat: number; lng: number; acc?: number; at: number; until?: number };
 export type CallInfo = { video: boolean; out: boolean; outcome: 'done' | 'missed' | 'declined' | 'no-answer' | 'busy'; dur?: number };
 // status: 0 sending, 1 sent, 2 delivered, 3 read.
@@ -78,7 +75,6 @@ export type Msg = {
   // Views allowed: 0 unlimited, 1 view once, 2 view twice.
   once: 0 | 1 | 2;
   pin: 0 | 1;
-  // Group messages: who wrote it. Null in one-to-one chats.
   author: string | null;
 };
 
@@ -107,7 +103,6 @@ export type Ev = (
   // Live location moved (or ended: until <= now).
   | { t: 'lu'; id: string; loc: Loc }
 ) & { g?: string };
-// A group member: their key and push token travel in the roster, so members who aren't each other's contacts can talk.
 export type Member = { id: string; pub: string; push?: string | null };
 
 export type StoryKind = 'image' | 'text';
@@ -202,7 +197,6 @@ function keyFor(peer: string, pub?: string) {
 }
 function send(peer: string, ev: Ev, due?: number) {
   if (peer === me.id) return;
-  // A group is a chat whose events go to each member, sealed for each.
   const group = contact(peer)?.members;
   if (group) {
     for (const m of JSON.parse(group) as Member[]) send(m.id, { ...ev, g: peer }, due);
@@ -212,7 +206,6 @@ function send(peer: string, ev: Ev, due?: number) {
   kick();
 }
 
-// Signalling for calls rides outside the queue but under the same key.
 export const sealFor = (peer: string, v: unknown) => seal(keyFor(peer), v);
 export const openFrom = <T>(peer: string, box: string) => open<T>(keyFor(peer), box);
 
@@ -226,18 +219,13 @@ function patchMeta(id: string, patch: Partial<Meta>) {
   changed(m.chat);
 }
 
-// Queries
-
 export const contact = (id: string) => db.get<Contact>('select * from contacts where id = ?', id);
-
-// Groups
 
 export const membersOf = (chat: string): Member[] => {
   const m = contact(chat)?.members;
   return m ? JSON.parse(m) : [];
 };
 export const inGroup = (chat: string) => membersOf(chat).some((m) => m.id === me.id);
-// Someone known only from a group roster: their key and push token.
 function rosterMember(id: string): Member | undefined {
   for (const g of db.all<{ members: string }>('select members from contacts where members is not null')) {
     const m = (JSON.parse(g.members) as Member[]).find((x) => x.id === id);
@@ -245,7 +233,6 @@ function rosterMember(id: string): Member | undefined {
   }
 }
 export const pushOf = (id: string) => contact(id)?.push ?? rosterMember(id)?.push ?? null;
-// Members you haven't saved as contacts show by a short tag; PING has no profile names.
 export const memberName = (id: string | null) =>
   !id ? '' : id === me.id ? 'You' : contact(id)?.state === 'ok' ? contact(id)!.label : `Member ${id.slice(0, 4).toUpperCase()}`;
 function roster(chat: string, members: Member[], name?: string) {
@@ -269,7 +256,7 @@ export function createGroup(name: string, ids: string[]) {
   send(id, { t: 'gc', name, members });
   return id;
 }
-// Owner only. Adds your contacts, or removes members (they get told so their copy stops).
+// Owner only. Removed members are told so their copy stops.
 export function setMembers(chat: string, add: string[], remove: string[] = []) {
   const c = contact(chat);
   if (!c?.members || c.owner !== me.id) return;
@@ -290,7 +277,6 @@ export function renameGroup(chat: string, name: string) {
   roster(chat, membersOf(chat), name);
   changed(chat);
 }
-// The chat stays, read-only, until you delete it.
 export function leaveGroup(chat: string) {
   if (!inGroup(chat)) return;
   send(chat, { t: 'gl' });
@@ -311,13 +297,11 @@ export function chats(): ChatRow[] {
     .map((c) => ({ ...c, last: db.get<Msg>('select * from messages where chat = ? order by ts desc, rowid desc limit 1', c.id) ?? null, unread: unread(c.id) }))
     .sort((a, b) => (b.last?.ts ?? b.created) - (a.last?.ts ?? a.created));
 }
-// Who gets new stories: connected contacts not hidden from them.
 export const storyAudience = () => connected().filter((id) => !contact(id)?.hide);
 export function setPreview(id: string, on: boolean) {
   db.run('update contacts set preview = ? where id = ?', on ? 1 : 0, id);
   changed(id);
 }
-// Chats whose unread messages should show in a notification, newest few first.
 export const previews = () =>
   db
     .all<Contact>("select * from contacts where preview = 1 and state = 'ok'")
@@ -328,7 +312,6 @@ export function setStoryHidden(id: string, hide: boolean) {
   db.run('update contacts set hide = ? where id = ?', hide ? 1 : 0, id);
   changed(id);
 }
-// People only: groups live in contacts too, with a roster in members.
 export const connected = () => db.all<{ id: string }>("select id from contacts where state = 'ok' and id != ? and members is null", me.id).map((r) => r.id);
 export const blocked = () => db.all<Contact>("select * from contacts where state = 'blocked'");
 export const starred = (chat: string) => db.all<Msg>('select * from messages where chat = ? and star = 1 order by ts desc', chat);
@@ -346,7 +329,6 @@ export const search = (q: string) => {
 };
 export const scheduled = (chat: string) => db.all<{ mid: string; due: number }>('select mid, due from outbox where peer = ? and due is not null', chat);
 
-// Files this database still points at; anything else in the media folder can go.
 export function localFiles() {
   const out = new Set<string>();
   for (const r of db.all<{ meta: string }>(
@@ -394,8 +376,6 @@ export function summary(m: Msg) {
       return plain(m.body);
   }
 }
-
-// Contacts
 
 export function ensureSelf(pub: string) {
   if (!contact(me.id)) db.run("insert into contacts (id, label, pub, state, created) values (?, 'Notes to self', ?, 'ok', ?)", me.id, pub, clock());
@@ -470,8 +450,6 @@ export function setPush(push: string | null) {
   for (const g of db.all<{ id: string }>('select id from contacts where members is not null')) if (inGroup(g.id)) send(g.id, { t: 'push', push });
 }
 
-// Messages
-
 function sys(chat: string, body: string, kind: Kind = 'sys', mine = 0, meta?: Meta) {
   db.run(
     'insert into messages (id, chat, mine, kind, body, status, ts, meta) values (?, ?, ?, ?, ?, 3, ?, ?)',
@@ -487,7 +465,7 @@ function sys(chat: string, body: string, kind: Kind = 'sys', mine = 0, meta?: Me
 }
 export const logCall = (chat: string, body: string, call: CallInfo) => sys(chat, body, 'call', call.out ? 1 : 0, { call });
 
-// Call history, newest first. Calls from before 1.0.6 carry only their text, so read that.
+// Calls from before 1.0.6 carry only their text.
 export type CallRow = Msg & { label: string; pub: string };
 export const calls = () =>
   db.all<CallRow>("select m.*, c.label, c.pub from messages m join contacts c on c.id = m.chat where m.kind = 'call' order by m.ts desc");
@@ -506,7 +484,6 @@ export function callInfo(m: Msg): CallInfo {
           : 'done';
   return { video: b.includes('video'), out: !!m.mine, outcome };
 }
-// Removes calls from history, and their line in the chat. No ids clears all.
 export function deleteCalls(ids?: string[]) {
   const rows = ids ? ids.map(message).filter((m): m is Msg => m?.kind === 'call') : db.all<Msg>("select * from messages where kind = 'call'");
   for (const m of rows) db.run('delete from messages where id = ?', m.id);
@@ -546,14 +523,12 @@ export function sendText(chat: string, body: string, o: SendOpts = {}) {
   return m.id;
 }
 
-// Media shows at once from the local file; the event goes out after the upload.
 export function addMedia(chat: string, kind: Kind, meta: Meta, o: SendOpts & { body?: string } = {}) {
   const m = insertMine(chat, kind, o.body ?? '', meta, o);
   if (!m) return;
   changed(chat);
   return m.id;
 }
-// In a group each member gets their own upload, so `to` sends the event to just that member.
 export function shipMedia(id: string, remote: { path: string; key: string }, quiet?: boolean, to?: string) {
   const m = message(id);
   if (!m?.mine || m.gone) return;
@@ -584,7 +559,6 @@ export function sendLocation(chat: string, loc: Loc) {
   changed(chat);
   return m.id;
 }
-// Live location: each move updates the same message everywhere, without a notification.
 export function moveLocation(id: string, loc: Loc) {
   const m = message(id);
   if (!m?.mine || m.gone || m.kind !== 'location') return;
@@ -681,7 +655,6 @@ export function setTtl(chat: string, ttl: number) {
   send(chat, { t: 'ttl', ttl });
 }
 
-// Called while the chat is on screen. Timers start here for incoming messages.
 export function markRead(chat: string) {
   const rows = db.all<Msg>('select * from messages where chat = ? and mine = 0 and status < 3', chat);
   if (!rows.length) return;
@@ -692,7 +665,6 @@ export function markRead(chat: string) {
   changed(chat);
 }
 
-// "After seen" messages go once the reader leaves the chat.
 export function leave(chat: string) {
   db.run('delete from messages where chat = ? and mine = 0 and ttl = -1 and status = 3', chat);
   changed(chat);
@@ -709,8 +681,6 @@ export function sweep() {
   db.run('delete from messages where exp is not null and exp <= ?', clock());
   gone.forEach((g) => changed(g.chat));
 }
-
-// Stories: 24 hours, sent to every connected contact; viewers report back.
 
 export const activeStories = () => db.all<Story>('select * from stories where exp > ? order by ts', clock());
 export function storyRing(author: string): 'new' | 'seen' | null {
@@ -767,9 +737,6 @@ export function deleteStory(id: string) {
   changed(STORIES);
 }
 
-// Wire
-
-// Sends due events; returns who got a new message and in which chat, as they see it (for push).
 let flushing = false;
 export async function flush(tr: Transport): Promise<[peer: string, chat: string][]> {
   if (flushing) return [];
@@ -783,7 +750,7 @@ export async function flush(tr: Transport): Promise<[peer: string, chat: string]
       for (const r of rows) {
         try {
           out.push({ recipient: r.peer, box: seal(keyFor(r.peer), JSON.parse(r.ev)) });
-        } catch {} // contact removed meanwhile
+        } catch {}
       }
       await tr.put(out);
       db.run(`delete from outbox where id in (${rows.map((r) => r.id).join(',')})`);
@@ -801,7 +768,7 @@ export async function flush(tr: Transport): Promise<[peer: string, chat: string]
   return [...pinged].map(([k, peer]) => [peer, k.split(' ')[1]]);
 }
 
-// Applies downloaded rows; every row is consumed, including ones that fail to open.
+// Every row is consumed, even ones that fail to open.
 export async function receive(rows: Row[], tr: Transport) {
   const delivered = new Map<string, string[]>();
   for (const row of rows) {
@@ -819,7 +786,6 @@ export async function receive(rows: Row[], tr: Transport) {
     const key = `${row.sender} ${ev.g ?? ''}`;
     if (id) delivered.set(key, [...(delivered.get(key) ?? []), id]);
   }
-  // Straight to the sender, also in a group: only they need to know.
   for (const [key, ids] of delivered) {
     const [peer, g] = key.split(' ');
     send(peer, { t: 's', ids, s: 2, ...(g ? { g } : {}) });
@@ -848,8 +814,7 @@ function apply(from: string, pub: string, ev: Ev): string | void {
   return applyChat(from, from, ev, c.label);
 }
 
-// Group events: the group must exist here with them in it. Rosters only come from the group's owner,
-// who must be one of your contacts the first time.
+// Rosters only come from the group's owner, who must be a contact the first time.
 function applyGroup(from: string, g: string, ev: Ev): string | void {
   const grp = contact(g);
   if (ev.t === 'gc') {
@@ -888,7 +853,6 @@ function applyGroup(from: string, g: string, ev: Ev): string | void {
   return applyChat(from, g, ev, memberName(from));
 }
 
-// Message events for a chat: one-to-one (chat is the sender) or a group.
 function applyChat(from: string, chat: string, ev: Ev, name: string): string | void {
   const m = 'id' in ev ? message(ev.id) : undefined;
   const ours = m && m.chat === chat;

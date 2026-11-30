@@ -4,7 +4,6 @@ import { create } from 'zustand';
 import { randomBytes } from './crypto';
 import { readPrefs, writePrefs } from './prefs';
 
-// Your sticker collection: made from your photos or saved from chats. Only on this phone.
 export type Sticker = { id: string; uri: string; fav: boolean; ts: number };
 const PREFS = 'ping.stickers.json';
 const dir = new Directory(Paths.document, 'stickers');
@@ -16,7 +15,6 @@ function save(list: Sticker[]) {
   writePrefs(PREFS, { list });
 }
 
-// At most 512 px WebP, so stickers stay small to send.
 export async function addSticker(uri: string) {
   dir.create({ intermediates: true, idempotent: true });
   const src = await ImageManipulator.manipulate(uri).renderAsync();

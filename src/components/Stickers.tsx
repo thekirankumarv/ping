@@ -7,7 +7,6 @@ import { addSticker, removeSticker, toggleFav, useStickers, type Sticker } from 
 import { useT } from '../lib/theme';
 import { choose, haptic, notify, Seg, Sheet, tap } from './ui';
 
-// Pick a sticker to send. "+" makes one from a photo (crop it square first); long-press to favourite or delete.
 export function StickerSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (s: Sticker) => void }) {
   const t = useT();
   const { width } = useWindowDimensions();

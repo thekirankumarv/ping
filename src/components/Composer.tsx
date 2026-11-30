@@ -21,7 +21,6 @@ const wrap =
     const inner = v.slice(s.start, s.end);
     return [v.slice(0, s.start) + l + inner + r + v.slice(s.end), { start: s.start + l.length, end: s.end + l.length }];
   };
-// Prefixes every selected line (or the current one).
 const lines =
   (prefix: (i: number) => string): Fmt['apply'] =>
   (v, s) => {
@@ -82,7 +81,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [v, setV] = useState(p.draft);
   const [sel, setSel] = useState<Sel>({ start: p.draft.length, end: p.draft.length });
-  // Selection is only forced right after formatting; a fully controlled selection makes Android typing jumpy.
+  // A fully controlled selection makes Android typing jumpy.
   const [forced, setForced] = useState<Sel>();
   const onSel = (s: Sel) => {
     setSel(s);
@@ -94,7 +93,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   const [timer, setTimer] = useState<number | undefined>();
   const [sheet, setSheet] = useState<'menu' | 'ttl' | 'when' | null>(null);
   const rec = useRecorder(p.onVoice);
-  // The keyboard covers the navigation bar, so its inset only applies while the keyboard is down.
+  // The keyboard covers the nav bar, so the inset applies only while it is down.
   const { progress } = useReanimatedKeyboardAnimation();
   const pad = useAnimatedStyle(() => ({ paddingBottom: 6 + ins.bottom * (1 - progress.value) }));
 
@@ -322,7 +321,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           </Pressable>
         )}
       </Animated.View>
-      {/* Below the input so Android's cut/copy/paste bar, which floats above the selection, never covers it. */}
+      {/* Below the input so Android's selection toolbar doesn't cover it. */}
       {tools && (
         <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={{ marginTop: 4 }}>
           {toolbar}

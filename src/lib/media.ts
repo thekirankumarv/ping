@@ -11,7 +11,6 @@ const dir = new Directory(Paths.document, 'media');
 const hex = (n: number) => Array.from(randomBytes(n), (b) => b.toString(16).padStart(2, '0')).join('');
 const safe = (name: string) => name.replace(/[^\w.\- ]+/g, '_').slice(-80) || 'file';
 
-// One folder per attachment so a shared or opened file keeps its real name.
 function store(id: string, from: string, name: string) {
   const home = new Directory(dir, id);
   home.create({ intermediates: true, idempotent: true });
@@ -22,7 +21,6 @@ function store(id: string, from: string, name: string) {
 
 type Opts = { reply?: string | null; ttl?: number; quiet?: boolean; once?: 0 | 1 | 2; body?: string; hd?: boolean };
 
-// HD keeps up to 4096 px at near-full quality; standard is 1600 px, a fraction of the size.
 async function compress(uri: string, hd = false) {
   const src = await ImageManipulator.manipulate(uri).renderAsync();
   const long = Math.max(src.width, src.height);
@@ -46,7 +44,7 @@ export async function sendImage(chat: string, uri: string, o: Opts = {}) {
   upload(id, o.quiet);
 }
 
-// One ciphertext, one upload per contact (each can only read their own folder).
+// One upload per contact: each can only read their own folder.
 export async function postPhotoStory(uri: string, caption: string) {
   const img = await compress(uri);
   const id = core.addStory('image', caption, img.meta);
@@ -65,7 +63,6 @@ export async function postPhotoStory(uri: string, caption: string) {
   }
 }
 
-// The sticker stays in your collection; a copy goes out like a photo.
 export function sendSticker(chat: string, uri: string, o: Opts = {}) {
   const copy = new File(Paths.cache, `${hex(8)}.webp`);
   new File(uri).copySync(copy);
@@ -134,7 +131,6 @@ async function upload(id: string, quiet?: boolean, attempt = 1) {
   try {
     const key = randomBytes(32);
     tmp.writeSync(sealBytes(key, await new File(local).bytes()));
-    // Each person can only read their own folder, so a group gets one upload per member.
     const group = core.membersOf(m.chat).filter((x) => x.id !== core.myId());
     if (!core.contact(m.chat)?.members) core.shipMedia(id, { path: await put(tmp, m.chat), key: b64(key) }, quiet);
     else for (const x of group) core.shipMedia(id, { path: await put(tmp, x.id), key: b64(key) }, quiet, x.id);
@@ -148,7 +144,6 @@ async function upload(id: string, quiet?: boolean, attempt = 1) {
 }
 export const retry = (id: string) => upload(id);
 
-// Fetches, decrypts and stores one attachment; returns the local uri, or null to retry later.
 async function pull(id: string, meta: core.Meta, name: string) {
   if (!meta.path || !meta.key || busy.has(id)) return null;
   busy.add(id);
@@ -181,7 +176,6 @@ export async function fetchAll() {
   }
 }
 
-// Files no message points at any more (deleted, expired, viewed once).
 export function gc() {
   if (!dir.exists) return;
   const norm = (u: string) =>

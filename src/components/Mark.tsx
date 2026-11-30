@@ -1,7 +1,6 @@
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useT } from '../lib/theme';
 
-// The PING mark: a P that is also a speech bubble; the counter is the "ping".
 const P = 'M24 42A30 30 0 1 1 54 72H44V80Q44 86 38 86H30Q24 86 24 80ZM54 31A11 11 0 1 0 54.01 31Z';
 
 export function Mark({ size = 48, colors }: { size?: number; colors?: [string, string] }) {

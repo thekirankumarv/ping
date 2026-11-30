@@ -33,7 +33,6 @@ const tr: core.Transport = {
 };
 let now = 1_000_000;
 core.setClock(() => now);
-// One sync round: flush my outbox, then download what is mine.
 async function sync(p: Phone) {
   current = p;
   core.init(p.sql, { id: p.id, secret: p.key.secret });
@@ -50,7 +49,6 @@ const both = async () => {
 };
 
 (async () => {
-  // Pairing: Alice adds Bob's code, Bob accepts.
   as(A, () => assert.equal(core.addContact('bob', pubs.bob, 'Bob'), 'sent'));
   await sync(A);
   await sync(B);
@@ -60,7 +58,6 @@ const both = async () => {
   await both();
   as(A, () => assert.equal(core.contact('bob')?.state, 'ok'));
 
-  // Message, delivered, read.
   const id = as(A, () => core.sendText('bob', 'hi **bob**'))!;
   as(A, () => assert.equal(core.message(id)?.status, 0));
   await sync(A);
@@ -76,7 +73,6 @@ const both = async () => {
   await both();
   as(A, () => assert.equal(core.message(id)?.status, 3));
 
-  // Edit, react, delete for everyone.
   as(A, () => core.edit(id, 'hi bob (edited)'));
   as(B, () => core.react(id, '🔥'));
   await both();
@@ -93,14 +89,12 @@ const both = async () => {
   as(B, () => assert.equal(core.message(id)?.gone, 1));
   as(B, () => assert.equal(core.message(id)?.body, ''));
 
-  // Shared checklist ticked from the other side.
   const list = as(A, () => core.sendText('bob', 'Shopping\n- [ ] milk\n- [ ] eggs'))!;
   await both();
   as(B, () => core.toggleCheck(list, 2, true));
   await both();
   as(A, () => assert.equal(core.message(list)?.body, 'Shopping\n- [ ] milk\n- [x] eggs'));
 
-  // Disappearing: 24 h timer starts when read, on both phones.
   as(A, () => core.setTtl('bob', 86_400));
   await both();
   as(B, () => assert.equal(core.contact('alice')?.ttl, 86_400));
@@ -114,7 +108,6 @@ const both = async () => {
   as(A, () => assert.equal(core.message(temp), undefined));
   as(B, () => assert.equal(core.message(temp), undefined));
 
-  // After seen: gone for the reader on leaving, gone for the sender on the read receipt.
   const once = as(A, () => core.sendText('bob', 'read once', { ttl: -1 }))!;
   await both();
   as(B, () => core.markRead('alice'));
@@ -124,7 +117,6 @@ const both = async () => {
   await both();
   as(A, () => assert.equal(core.message(once), undefined));
 
-  // Media: local first, sent after upload, fetched by the recipient.
   const pic = as(A, () => core.addMedia('bob', 'image', { local: 'file:///a.jpg', w: 4, h: 3, size: 10 }, { body: 'look', ttl: 0 }))!;
   await both();
   as(B, () => assert.equal(core.message(pic), undefined, 'not sent before upload'));
@@ -143,7 +135,6 @@ const both = async () => {
   await both();
   as(B, () => assert.equal(core.localFiles().size, 0, 'deleted media frees the file'));
 
-  // View once: opened once, sender is told, nothing left to reopen.
   const vo = as(A, () => core.addMedia('bob', 'image', { local: 'file:///c.jpg' }, { once: 1, ttl: 0 }))!;
   as(A, () => core.shipMedia(vo, { path: 'bob/y', key: 'k' }));
   as(A, () => assert.equal(core.localFiles().size, 0, 'sender keeps no copy'));
@@ -157,7 +148,6 @@ const both = async () => {
   await both();
   as(A, () => assert.equal(core.metaOf(core.message(vo)!).opened, true));
 
-  // View twice: first open keeps the photo, second removes it.
   const vt = as(A, () => core.addMedia('bob', 'image', { local: 'file:///e.jpg' }, { once: 2, ttl: 0 }))!;
   as(A, () => core.shipMedia(vt, { path: 'bob/z', key: 'k' }));
   await both();
@@ -169,7 +159,6 @@ const both = async () => {
     assert.equal(core.metaOf(core.message(vt)!).opened, true);
   });
 
-  // Pins sync; scheduled messages wait for their time; silent ones skip push.
   as(B, () => core.pin(list));
   await both();
   as(A, () => assert.equal(core.pinned('bob').length, 1));
@@ -184,7 +173,6 @@ const both = async () => {
   as(A, () => core.sendText('bob', 'hey'));
   assert.deepEqual(await as(A, () => core.flush(tr)), [['bob', 'alice']], 'push goes to Bob, naming the chat as he sees it');
 
-  // Stories: shared with contacts, viewers reported back, gone after 24 hours.
   const story = as(A, () => core.addStory('text', 'Beach day 🌊', { bg: 'volt' }))!;
   await both();
   as(B, () => {
@@ -210,7 +198,6 @@ const both = async () => {
   as(A, () => core.deleteStory(pic2));
   await both();
   as(B, () => assert.equal(core.storiesOf('alice').length, 1));
-  // Hidden contacts don't get new stories.
   as(A, () => core.setStoryHidden('bob', true));
   as(A, () => core.addStory('text', 'not for bob', {}));
   await both();
@@ -220,7 +207,6 @@ const both = async () => {
   as(B, () => core.sweep());
   as(B, () => assert.equal(core.storyRing('alice'), null));
 
-  // Notes to self never reach the relay.
   as(A, () => core.ensureSelf(pubs.alice));
   const before = queue.length;
   const note = as(A, () => core.sendText('alice', 'remember milk'))!;
@@ -229,20 +215,17 @@ const both = async () => {
   as(A, () => assert.equal(core.message(note)?.status, 3));
   as(A, () => assert.ok(!core.connected().includes('alice')));
 
-  // Blocked contacts are ignored.
   as(B, () => core.block('alice'));
   const ignored = as(A, () => core.sendText('bob', 'hello?'))!;
   await both();
   as(B, () => assert.equal(core.message(ignored), undefined));
 
-  // A stranger with a forged sender pub cannot inject messages.
   const eve = keygen();
   queue.push({ id: ++seq, sender: 'alice', recipient: 'bob', box: 'AAAA' + b64(eve.pub) });
   as(B, () => core.unblock('alice'));
   await sync(B);
   as(B, () => assert.ok(core.chats().length === 1));
 
-  // Groups: Alice groups Bob and Carol, who aren't each other's contacts.
   const C = phone('carol');
   pubs.carol = b64(C.key.pub);
   const all3 = async () => {
@@ -261,7 +244,6 @@ const both = async () => {
   });
   as(C, () => assert.equal(core.membersOf(g).length, 3));
 
-  // Bob writes: one push each to Alice and Carol, naming the group.
   const gm = as(B, () => core.sendText(g, 'who brings snacks?'))!;
   assert.deepEqual((await as(B, () => core.flush(tr))).sort(), [
     ['alice', g],
@@ -278,7 +260,6 @@ const both = async () => {
   as(A, () => assert.equal(core.message(gm)?.body, 'who brings snacks?'));
   as(B, () => assert.equal(core.message(gm)?.status, 2, 'delivered'));
 
-  // Edits and reactions reach everyone; Carol replies to Bob without being his contact.
   as(B, () => core.edit(gm, 'who brings chips?'));
   as(C, () => core.react(gm, '🔥'));
   const reply = as(C, () => core.sendText(g, 'me!', { reply: gm }))!;
@@ -289,7 +270,6 @@ const both = async () => {
     assert.equal(core.message(reply)?.author, 'carol');
   });
 
-  // Only the owner changes the roster. Removed members stop getting messages and can't send.
   as(B, () => core.setMembers(g, [], ['carol']));
   await all3();
   as(C, () => assert.ok(core.inGroup(g), 'Bob is not the owner'));
@@ -304,7 +284,6 @@ const both = async () => {
   as(C, () => assert.equal(core.message(after), undefined));
   as(A, () => assert.equal(core.message(after)?.body, 'just us now'));
 
-  // Leaving tells the others.
   as(B, () => core.leaveGroup(g));
   await all3();
   as(A, () =>

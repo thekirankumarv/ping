@@ -84,7 +84,6 @@ function Chat() {
     return () => clearInterval(iv);
   }, []);
 
-  // Read while visible; "after seen" messages go when leaving.
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
@@ -113,7 +112,6 @@ function Chat() {
   }, [c?.shots]);
 
   const byId = useMemo(() => new Map(msgs.map((m) => [m.id, m])), [msgs]);
-  // Photos sent back to back without a caption or reply show as one album on the newest of them.
   const albums = useMemo(() => {
     const lead = new Map<string, core.Msg[]>();
     const hidden = new Set<string>();
@@ -187,7 +185,6 @@ function Chat() {
     toBottom();
   };
 
-  // Picked or taken photos wait in a sheet to choose HD and view once / twice before sending.
   const review = (uris: string[]) => {
     setHd('sd');
     setViews('0');

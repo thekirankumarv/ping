@@ -24,8 +24,6 @@ import com.facebook.react.jstasks.HeadlessJsTaskConfig
 import java.text.DateFormat
 import java.util.Date
 
-// Live location: follows the phone while sharing, even with PING closed, and hands each fix to PING's JS
-// (LocationTask -> lib/location.ts), which encrypts and sends it. Stops itself when the sharing ends.
 class LocationService : Service(), LocationListener {
   private val stop = Handler(Looper.getMainLooper())
   private var listening = false
@@ -60,7 +58,6 @@ class LocationService : Service(), LocationListener {
     listening = true
   }
 
-  // At most one update every 15 s reaches the chat.
   override fun onLocationChanged(loc: Location) {
     val now = System.currentTimeMillis()
     if (now - last < 15_000) return

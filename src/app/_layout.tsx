@@ -24,7 +24,6 @@ import { DISPLAY, useT } from '../lib/theme';
 import { Mark } from '../components/Mark';
 import { RingingBanner } from '../components/Ringing';
 
-// Fonts are embedded at build time (expo-font plugin); the splash stays up until boot decides what to show.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const ease = Easing.out(Easing.cubic);
@@ -139,7 +138,6 @@ export default function Root() {
   }, [noShots]);
   useEffect(() => {
     const data = lastTap?.notification.request.content.data;
-    // A reply typed into the notification is sent by wake.ts without opening the chat.
     if (state === 'ready' && typeof data?.chat === 'string' && lastTap?.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER)
       router.push({ pathname: '/chat/[id]', params: { id: data.chat, ...(typeof data.jump === 'string' ? { jump: data.jump } : {}) } });
   }, [lastTap, state]);
@@ -154,7 +152,6 @@ export default function Root() {
           {state === 'ready' ? (
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: 'ios_from_right' }}>
               <Stack.Screen name="index" options={{ animation: 'fade' }} />
-              {/* One screen per chat: a double tap, a notification or a link brings the open chat forward instead of stacking copies that back has to walk through. */}
               <Stack.Screen name="chat/[id]" dangerouslySingular={(_, params) => params.id as string} />
               <Stack.Screen name="add" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="read/[id]" options={{ animation: 'fade_from_bottom' }} />

@@ -159,7 +159,6 @@ export default function NewStory() {
         </View>
       </KeyboardAvoidingView>
 
-      {/* Hidden contacts stay hidden for later stories too, like WhatsApp's "My contacts except…". */}
       <Sheet visible={who} onClose={() => setWho(false)} title="Who can see your stories">
         <ScrollView style={{ maxHeight: 420 }}>
           {people.map((c) => (

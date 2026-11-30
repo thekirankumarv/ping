@@ -36,7 +36,6 @@ export function lastSeen(ts: number, now = Date.now()) {
 
 export const sameDay = (a: number, b: number) => midnight(a) === midnight(b);
 
-// Short countdown for disappearing messages.
 export function left(ms: number) {
   const m = Math.ceil(ms / 60_000);
   if (m < 60) return `${Math.max(m, 1)}m`;
@@ -67,7 +66,6 @@ export function bytes(n: number) {
   return `${(n / 1024 ** 2).toFixed(n < 10 * 1024 ** 2 ? 1 : 0)} MB`;
 }
 
-// Quick picks for scheduled messages and reminders.
 export function laterPicks(now = Date.now()): [string, number][] {
   const at = (days: number, h: number) => {
     const d = new Date(now);

@@ -14,7 +14,7 @@ import { useT } from '../lib/theme';
 import { cycleRate, seek, toggle, useVoice } from '../lib/voice';
 import { notify, tap } from './ui';
 
-// hold: inner Pressables take the touch, so they pass long-press on to open the message menu.
+// hold: inner Pressables swallow long-press, so they forward it.
 export type Ink = { fg: string; sub: string; strong: string; on: boolean; hold?: () => void };
 
 const thumbUri = (b?: string) => (b ? `data:image/jpeg;base64,${b}` : undefined);
@@ -48,7 +48,7 @@ function Pending({ m, ink }: { m: core.Msg; ink: Ink }) {
   return null;
 }
 
-// OpenStreetMap tiles; their policy asks for an identifying User-Agent and visible credit.
+// OSM tile policy requires an identifying User-Agent and visible credit.
 export const OSM_HEADERS = { 'User-Agent': 'PING/1.0 (private messenger; github.com/thekirankumarv/ping)' };
 function project(lat: number, lng: number, z: number) {
   const n = 256 * 2 ** z;
@@ -56,7 +56,6 @@ function project(lat: number, lng: number, z: number) {
   return { x: ((lng + 180) / 360) * n, y: ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n };
 }
 
-// A small map with a pin. Live ones say until when, and turn grey once over.
 export function LocationBody({ m, ink, width, now }: { m: core.Msg; ink: Ink; width: number; now: number }) {
   const t = useT();
   const loc = core.metaOf(m).loc;
@@ -104,7 +103,6 @@ export function LocationBody({ m, ink, width, now }: { m: core.Msg; ink: Ink; wi
   );
 }
 
-// Stickers and GIFs sit on the chat background, without a bubble.
 export function StickerBody({ m, ink, size = 150 }: { m: core.Msg; ink: Ink; size?: number }) {
   const t = useT();
   const x = core.metaOf(m);
@@ -170,7 +168,6 @@ export function ImageBody({ m, ink, width, height }: { m: core.Msg; ink: Ink; wi
   );
 }
 
-// Photos sent together: a 2-column grid of up to four, the last one showing how many more there are.
 export function AlbumBody({ album, ink, width, onHold }: { album: core.Msg[]; ink: Ink; width: number; onHold: (m: core.Msg) => void }) {
   const shown = album.slice(0, 4);
   const more = album.length - shown.length;
@@ -344,7 +341,6 @@ export function VoiceBody({ m, ink }: { m: core.Msg; ink: Ink }) {
   );
 }
 
-// Shorts have a vertical thumbnail; older uploads only have the 4:3 one.
 function YtThumb({ id, tall }: { id: string; tall: boolean }) {
   const [wide, setWide] = useState(!tall);
   return (
@@ -357,7 +353,6 @@ function YtThumb({ id, tall }: { id: string; tall: boolean }) {
   );
 }
 
-// Video and link cards under a text message.
 export function LinkCard({ m, ink, width }: { m: core.Msg; ink: Ink; width: number }) {
   const t = useT();
   const link = core.metaOf(m).link;

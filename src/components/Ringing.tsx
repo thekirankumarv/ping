@@ -8,8 +8,6 @@ import * as core from '../lib/core';
 import { useT } from '../lib/theme';
 import { Avatar } from './Avatar';
 
-// Opened from the call notification, the call itself can take a few seconds to arrive over the network.
-// Meanwhile this shows who is calling, from the push, so it doesn't look like the call was lost.
 export function RingingBanner() {
   const t = useT();
   const ins = useSafeAreaInsets();
@@ -20,7 +18,6 @@ export function RingingBanner() {
     const sub = AppState.addEventListener('change', (st) => st === 'active' && setWho(ringing()));
     return () => sub.remove();
   }, []);
-  // Hides within a second when the caller gives up or the ring times out.
   useEffect(() => {
     if (!who) return;
     const iv = setInterval(() => setWho(ringing()), 1000);

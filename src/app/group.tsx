@@ -9,7 +9,6 @@ import * as core from '../lib/core';
 import { useLive } from '../lib/db';
 import { useT } from '../lib/theme';
 
-// New group, or (with ?add=<group>) more people for an existing one. Only your own contacts can be added.
 export default function NewGroup() {
   const t = useT();
   const ins = useSafeAreaInsets();

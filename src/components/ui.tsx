@@ -38,7 +38,7 @@ export const haptic = {
 };
 export const tap = haptic.tap;
 
-// Keyboard height from the OS events. KeyboardAvoidingView can't measure inside transparent modals on Android.
+// KeyboardAvoidingView can't measure inside transparent modals on Android.
 export function useKeyboardHeight() {
   const [h, setH] = useState(0);
   useEffect(() => {
@@ -62,7 +62,6 @@ export function toast(msg: string, icon: IconName = 'checkmark-circle') {
   toastTimer = setTimeout(() => useToast.setState({ msg: undefined }), 1800);
 }
 export async function copy(text: string, what = 'Copied') {
-  // Hidden from the Android clipboard preview and keyboard suggestions.
   await Clipboard.setStringAsync(text, { android: { isSensitive: true } });
   haptic.ok();
   toast(what === 'Copied' ? 'Copied' : `${what} copied`, 'copy');

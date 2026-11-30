@@ -37,8 +37,6 @@ export async function storageAuth() {
 }
 export const removeRemote = (path: string) => sb.storage.from('media').remove([path]);
 
-// Identity
-
 const ID = 'ping.id.json';
 export type Ident = { uid: string; code: string };
 export const savedIdent = () => readPrefs(ID) as Partial<Ident>;
@@ -55,7 +53,6 @@ export async function restoreIdent(id: Ident, auth: Record<string, unknown>) {
   writePrefs(ID, id);
 }
 
-// First launch needs the network once: anonymous account plus a published code and public key.
 export async function register(pub: string): Promise<Ident> {
   let session = (await sb.auth.getSession()).data.session;
   if (!session) {
@@ -91,8 +88,6 @@ export async function findCode(code: string) {
   if (error) throw error;
   return (data as { id: string; pub: string }[])[0];
 }
-
-// Delivery
 
 const transport: core.Transport = {
   put: async (rows) => {
@@ -135,22 +130,17 @@ async function drain() {
   }
 }
 
-// Always push: presence lags when their app just went to the background, which used to skip the alert.
-// Their phone drops it while PING is on screen.
+// Always push: presence lags after their app backgrounds; their phone drops it if PING is open.
 const flushNow = () =>
   serial(async () => {
-    // In a group the push names the group, so their notification opens it.
     for (const [p, chat] of await core.flush(transport)) sendPush(core.pushOf(p), chat);
   });
 export const flushSoon = () => void flushNow();
 
-// Runs while PING is closed (see wake.ts): fetch what arrived, then send the "delivered" receipts it queued.
 export async function catchUp() {
   await serial(drain);
   await flushNow();
 }
-
-// Presence and typing ride on one broadcast channel per contact.
 
 const pairs = new Map<string, RealtimeChannel>();
 let me = '';
@@ -195,7 +185,6 @@ function typing(id: string, on: boolean) {
   if (useNet.getState().typing[id] !== on) useNet.setState((s) => ({ typing: { ...s.typing, [id]: on } }));
 }
 
-// Call signalling: sealed with the pair key, delivered only while both apps are open.
 let onSignal: (peer: string, box: string) => void = () => {};
 export const handleSignals = (f: typeof onSignal) => void (onSignal = f);
 export function signal(peer: string, box: string) {
@@ -245,7 +234,7 @@ export function start(uid: string) {
       if (st === 'SUBSCRIBED') {
         useNet.setState({ status: 'online' });
         serial(drain);
-        // Realtime starts delivering about a second after SUBSCRIBED; catch rows sent in that gap.
+        // Realtime starts delivering ~1 s after SUBSCRIBED; catch rows sent in that gap.
         setTimeout(() => serial(drain), 2500);
         flushSoon();
         refreshSeen();
@@ -266,7 +255,6 @@ export function start(uid: string) {
       heartbeat();
     }
   });
-  // Retries unsent events and picks up anything realtime missed.
   setInterval(() => {
     if (!active()) return;
     flushSoon();

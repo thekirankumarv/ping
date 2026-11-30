@@ -13,7 +13,6 @@ import { AlbumBody, FileBody, ImageBody, LinkCard, LocationBody, OnceBody, Stick
 import { haptic } from './ui';
 
 const LONG = 1200;
-// Each group member's name keeps one colour.
 const NAME_COLORS = ['#FF7F50', '#38D6FF', '#A98BFF', '#3FE6B0', '#FFB547', '#FF5FA2', '#6CF59A', '#4F9BFF'];
 const nameColor = (name: string) => NAME_COLORS[[...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % NAME_COLORS.length];
 const REPLY_AT = 64;
@@ -21,14 +20,11 @@ const ease = Easing.out(Easing.cubic);
 
 type Props = {
   m: Msg;
-  // Same sender as the message above/below, for grouped corners.
   joinTop: boolean;
   joinBottom: boolean;
   quoted?: Msg | null;
-  // Photos sent together, oldest first; this bubble stands for all of them.
   album?: Msg[];
   quotedName: string;
-  // Group chats: who wrote it, on the first of their messages in a row.
   author?: string;
   flash: boolean;
   fresh: boolean;

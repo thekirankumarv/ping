@@ -3,7 +3,6 @@ import { Appearance, Platform } from 'react-native';
 import { create } from 'zustand';
 import { readPrefs, writePrefs } from './prefs';
 
-// Brand presets: one accent for small marks, a two-stop gradient for big surfaces (own bubbles, FAB, hero).
 export const PRESETS = {
   volt: { name: 'Volt', accent: '#C6FF3A', grad: ['#D9FF4D', '#6CF59A'] },
   ion: { name: 'Ion', accent: '#38D6FF', grad: ['#4AE3FF', '#4F6BFF'] },
@@ -92,7 +91,6 @@ export const mix = (a: string, b: string, t: number) => {
   const [x, y] = [rgb(a), rgb(b)];
   return toHex(x.map((v, i) => v + (y[i] - v) * t));
 };
-// WCAG relative luminance.
 export function luminance(hex: string) {
   const [r, g, b] = rgb(hex).map((v) => {
     const c = v / 255;
@@ -104,9 +102,7 @@ export function luminance(hex: string) {
 function make(s: keyof typeof base, preset: Preset) {
   const b = base[s];
   const p0 = PRESETS[preset];
-  // Mono's near-white gradient would vanish on the light background; flip it to ink there.
   const p = !b.dark && preset === 'mono' ? { ...p0, accent: '#1A1D26', grad: ['#3A3F4E', '#0A0C12'] as const } : p0;
-  // Bright accents get dark text on top, and a deeper shade when used as text on light backgrounds.
   const onAccent = luminance(mix(p.grad[0], p.grad[1], 0.5)) > 0.4 ? '#07080C' : '#FFFFFF';
   const accent = b.dark ? p.accent : luminance(p.accent) > 0.35 ? mix(p.accent, '#000000', 0.45) : p.accent;
   return {
@@ -128,7 +124,6 @@ function theme(s: keyof typeof base, preset: Preset) {
   if (!cache.has(k)) cache.set(k, make(s, preset));
   return cache.get(k)!;
 }
-// A chat can override the accent for everything rendered inside it.
 export const ChatPreset = createContext<Preset | null>(null);
 export const useT = () => {
   const s = useLook((l) => l.scheme);
@@ -152,11 +147,9 @@ export function styles<T>(build: (t: Theme) => T) {
 }
 
 export const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, Menlo, monospace' });
-// Display face for the wordmark and headings; body text stays on the system font.
 export const DISPLAY = 'SpaceGrotesk_700Bold';
 export const DISPLAY_MED = 'SpaceGrotesk_600SemiBold';
 
-// Two-stop gradient from a public key, so every contact has a stable avatar without a name or photo.
 export function avatarColors(seed: string): [string, string] {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;

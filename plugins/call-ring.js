@@ -1,9 +1,3 @@
-// Rings like a phone call while PING is in the background or closed: call pushes start RingService
-// (modules/ping-call), which loops the chosen ringtone with a full-screen notification until answered,
-// cancelled by the caller, or 45 s pass.
-// Message pushes become one notification per chat whose count goes up ("3 new messages") instead of stacking.
-// Message pushes also wake PING's JS headless (WakeService) to download the message, so the sender sees "delivered".
-// Other pushes go to expo-notifications.
 const fs = require('fs');
 const path = require('path');
 const { AndroidConfig, withAndroidManifest, withAppBuildGradle, withDangerousMod, withMainActivity } = require('expo/config-plugins');
@@ -42,8 +36,7 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
           startService(Intent(this, WakeService::class.java).putExtra("chat", chat))
           HeadlessJsTaskService.acquireWakeLockNow(this)
         }
-        // Chats with previews on: PING posts the message text itself (wake.ts), so no "N new messages" flashes first.
-        // If that hasn't shown within 8 s (no network, JS failed), fall back to the plain alert.
+        // Preview chats: PING posts the text itself (wake.ts); after 8 s fall back to the plain alert.
         val at = System.currentTimeMillis()
         if (previewChats().contains(chat))
           Handler(Looper.getMainLooper()).postDelayed({
@@ -57,14 +50,12 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
 
   private fun previewChats() = getSharedPreferences("ping.previews", MODE_PRIVATE).getStringSet("chats", emptySet()) ?: emptySet()
 
-  // On screen, the app rings itself from the offer it already has.
   private fun visible(): Boolean {
     val info = ActivityManager.RunningAppProcessInfo()
     ActivityManager.getMyMemoryState(info)
     return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
   }
 
-  // The count lives on the notification itself: once it is opened or swiped away, the next message starts again at 1.
   private fun message(nm: NotificationManager, chat: String) {
     if (nm.getNotificationChannel(MSG_CHANNEL) == null) {
       nm.createNotificationChannel(NotificationChannel(MSG_CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -108,7 +99,7 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
 }
 `;
 
-// Runs the JS task registered in index.js; the high-priority push lets it start while the app is closed.
+// The high-priority push lets this start while the app is closed.
 const WAKE = `package com.kiran.ping
 
 import android.content.Intent
@@ -122,8 +113,6 @@ class WakeService : HeadlessJsTaskService() {
 }
 `;
 
-// Opened by the call notification, PING shows over the lock screen and wakes it, like the phone app.
-// Only for that launch: once the app leaves the screen, the lock screen hides it again.
 const LOCK = `
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)

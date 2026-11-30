@@ -10,7 +10,6 @@ import { stopSharing } from '../../lib/location';
 import { clock, when } from '../../lib/time';
 import { useT } from '../../lib/theme';
 
-// Full map for a shared location: OpenStreetMap through Leaflet, following live updates as they arrive.
 export default function MapScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const t = useT();
@@ -26,7 +25,6 @@ export default function MapScreen() {
   }, []);
 
   const start = loc ?? { lat: 0, lng: 0, acc: 0 };
-  // Built once; later fixes move the pin through move() instead of reloading the page.
   const html = useMemo(
     () => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">

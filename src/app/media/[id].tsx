@@ -15,7 +15,6 @@ import { clock, dayLabel } from '../../lib/time';
 
 const ease = Easing.out(Easing.cubic);
 
-// Oldest first. A view-once photo stays on its own.
 function chatPhotos(id: string) {
   const m = core.message(id);
   if (!m || m.once) return [id];
@@ -31,7 +30,6 @@ export default function Viewer() {
   const params = useLocalSearchParams<{ id: string }>();
   const ins = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  // Opens on the tapped photo; swiping sideways moves through the chat's other photos.
   const [ids] = useState(() => chatPhotos(params.id));
   const [at, setAt] = useState(() => Math.max(0, ids.indexOf(params.id)));
   const id = ids[at];
@@ -40,7 +38,6 @@ export default function Viewer() {
   const once = !!m?.once && !m.mine;
   const [left, setLeft] = useState(10);
 
-  // Size of the photo on screen at 1×, so panning stops at its edges.
   const r = x.w && x.h ? x.h / x.w : height / width;
   const fitW = Math.min(width, height / r);
   const fitH = fitW * r;
@@ -55,7 +52,7 @@ export default function Viewer() {
   const fy = useSharedValue(0);
   const dim = useSharedValue(1);
 
-  // View once: no screenshots while open, gone for good on close, closes itself after 10 s.
+  // View once: no screenshots, gone on close, closes itself after 10 s.
   useEffect(() => {
     if (!once) return;
     ScreenCapture.preventScreenCaptureAsync('once').catch(() => {});
@@ -88,7 +85,6 @@ export default function Viewer() {
     const max = Math.max(0, (size * s - screen) / 2);
     return Math.max(-max, Math.min(max, v));
   };
-  // Zoom to `s` keeping the screen point (px, py) under the fingers.
   const zoomAt = (s: number, px: number, py: number, ox: number, oy: number, from: number) => {
     'worklet';
     const k = s / from;
@@ -109,7 +105,6 @@ export default function Viewer() {
       const s = Math.max(1, Math.min(5, base.value * e.scale));
       const [nx, ny] = zoomAt(s, fx.value, fy.value, sx.value, sy.value, base.value);
       scale.value = s;
-      // Fingers moving together while pinching drag the photo too.
       tx.value = clamp(nx + e.focalX - width / 2 - fx.value, fitW, width, s);
       ty.value = clamp(ny + e.focalY - height / 2 - fy.value, fitH, height, s);
     },

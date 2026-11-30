@@ -1,4 +1,3 @@
-// Small markdown subset for messages. Pure, so tests run under tsx.
 export type Inline = { t: 'text'; v: string } | { t: 'code'; v: string } | { t: 'link'; v: string } | { t: 'b' | 'i' | 's' | 'spoiler'; c: Inline[] };
 
 export type Block =
@@ -117,14 +116,12 @@ export function parse(src: string): Block[] {
   return out;
 }
 
-// Ticks one checklist line; returns the new source.
 export function toggleTask(src: string, line: number, done: boolean) {
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   lines[line] = lines[line]?.replace(/\[([ xX])\]/, done ? '[x]' : '[ ]');
   return lines.join('\n');
 }
 
-// Plain text for previews and notifications.
 export function plain(src: string) {
   return src
     .replace(/```[^\n]*\n?/g, '')

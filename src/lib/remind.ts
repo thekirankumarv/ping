@@ -2,7 +2,6 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance, SchedulableTriggerInputTypes } from 'expo-notifications';
 import * as core from './core';
 
-// Local only: nothing leaves the phone, so it works without push set up.
 export async function remind(m: core.Msg, at: number) {
   const { status } = await Notifications.requestPermissionsAsync();
   if (status !== 'granted') return false;

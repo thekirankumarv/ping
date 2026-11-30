@@ -18,7 +18,7 @@ class PingCallModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PingCall")
 
-    // Must be called while PING is on screen: Android only lets a foreground app start mic access that outlives it.
+    // Call while on screen: Android only lets a foreground app start mic access that outlives it.
     Function("start") { title: String, video: Boolean ->
       val intent = Intent(context, CallService::class.java).putExtra("title", title).putExtra("video", video)
       runCatching { ContextCompat.startForegroundService(context, intent) }
@@ -30,7 +30,6 @@ class PingCallModule : Module() {
       Unit
     }
 
-    // Rings for an incoming call while PING is open; no-op if the push ringer (RingService) already is.
     Function("ring") { Ring.play(context) }
 
     Function("stopRinging") {
@@ -40,12 +39,10 @@ class PingCallModule : Module() {
 
     Function("ringing") { Ring.caller?.let { mapOf("chat" to it, "video" to Ring.video) } }
 
-    // Chats whose message pushes PING turns into a preview itself (see plugins/call-ring.js), instead of "N new messages".
     Function("setPreviewChats") { ids: List<String> ->
       context.getSharedPreferences("ping.previews", android.content.Context.MODE_PRIVATE).edit().putStringSet("chats", ids.toSet()).apply()
     }
 
-    // Where the phone is now: a fresh fix if one comes within 10 s, else the last known one; null if none.
     AsyncFunction("currentLocation") { promise: Promise ->
       val lm = context.getSystemService(android.location.LocationManager::class.java)
       val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER).filter { lm.isProviderEnabled(it) }
@@ -64,7 +61,6 @@ class PingCallModule : Module() {
       }.onFailure { if (!done) { done = true; answer(known) } }
     }
 
-    // Live location runs natively until `until` (ms), so it keeps going with PING closed.
     Function("startLive") { until: Double ->
       runCatching { ContextCompat.startForegroundService(context, Intent(context, LocationService::class.java).putExtra("until", until.toLong())) }
       Unit
@@ -75,8 +71,7 @@ class PingCallModule : Module() {
       Unit
     }
 
-    // Downloads a release APK from the private releases repo. GitHub answers with a redirect to signed
-    // storage, which must not get the token, so redirects are followed by hand.
+    // GitHub redirects to signed storage, which must not get the token, so follow redirects by hand.
     AsyncFunction("downloadUpdate") { url: String, token: String ->
       var target = java.net.URL(url)
       var auth = true
@@ -101,7 +96,6 @@ class PingCallModule : Module() {
       out.absolutePath
     }
 
-    // Opens Android's installer; the first time, Android asks to allow installs from PING instead.
     Function("installApk") { path: String ->
       if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
         context.startActivity(
@@ -120,7 +114,6 @@ class PingCallModule : Module() {
 
     Function("ringtoneName") { Ring.name(context) }
 
-    // Android's own ringtone picker; resolves with the new tone's name, or null if cancelled.
     AsyncFunction("pickRingtone") { promise: Promise ->
       val current = Ring.uri(context) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
       val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
@@ -141,7 +134,7 @@ class PingCallModule : Module() {
       if (payload.resultCode != Activity.RESULT_OK) return@OnActivityResult promise.resolve(null)
       @Suppress("DEPRECATION")
       val uri = payload.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-      // "Default ringtone" is stored as none, so it follows the phone's ringtone if that changes later.
+      // Default is stored as none so it follows the phone ringtone if that changes.
       Ring.set(context, uri?.takeUnless { RingtoneManager.isDefault(it) })
       promise.resolve(Ring.name(context))
     }

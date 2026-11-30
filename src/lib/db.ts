@@ -12,7 +12,6 @@ export const sql: core.Sql = {
   get: (s, ...a) => d.getFirstSync(s, a) ?? undefined,
 };
 
-// Synchronous query, re-run when `key` changes or that chat (or any chat) changes.
 export function useLive<T>(query: () => T, key: string, chat?: string): T {
   const [tick, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => core.onChange((c) => (!chat || c === chat) && bump()), [chat]);

@@ -50,7 +50,7 @@ function Spans({ items, color, sub }: { items: Inline[]; color: string; sub: str
 
 const textOf = (items: Inline[]): string => items.map((x) => ('v' in x ? x.v : textOf(x.c))).join('');
 
-// Hidden spoilers render blank figure spaces: Android ignores a transparent color on nested Text.
+// Android ignores a transparent color on nested Text, so spoilers render blank spaces.
 function Spoiler({ items, color, sub }: { items: Inline[]; color: string; sub: string }) {
   const [open, setOpen] = useState(false);
   if (open) return <Spans items={items} color={color} sub={sub} />;
@@ -123,7 +123,7 @@ function render(b: Block, i: number, p: Props, fs: number, t: ReturnType<typeof 
     case 'task':
       return (
         <Pressable
-          // Keyed on state: Android won't repaint a changed textDecorationLine on a reused Text.
+          // Keyed on state: Android won't repaint a changed textDecorationLine.
           key={`${i}-${b.done}`}
           disabled={!p.onToggle}
           onPress={() => (tap(), p.onToggle?.(b.line, !b.done))}

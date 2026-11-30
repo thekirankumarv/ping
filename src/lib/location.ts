@@ -5,7 +5,6 @@ import { readPrefs, writePrefs } from './prefs';
 import { catchUp } from './relay';
 import { ready } from './wake';
 
-// Live shares running on this phone: which message to update, and until when.
 type Live = { id: string; until: number };
 const PREFS = 'ping.live.json';
 const sessions = (): Live[] => ((readPrefs(PREFS).list as Live[] | undefined) ?? []).filter((s) => s.until > Date.now());
@@ -21,7 +20,6 @@ async function allowed() {
   return r[P.ACCESS_FINE_LOCATION] === 'granted' || r[P.ACCESS_COARSE_LOCATION] === 'granted';
 }
 
-// Sends where you are now; with minutes, keeps it updating that long.
 export async function shareLocation(chat: string, minutes?: number): Promise<'ok' | 'denied' | 'no-fix'> {
   if (!(await allowed())) return 'denied';
   const fix = await currentLocation();
@@ -39,7 +37,6 @@ export function stopSharing(id: string) {
   save(sessions().filter((s) => s.id !== id));
 }
 
-// A new fix from the native service (started headless when PING is closed).
 export async function onFix(fix: Fix) {
   if (!(await ready())) return;
   const live = sessions();

@@ -34,7 +34,6 @@ function go(uid: string, code: string, pub: string) {
   });
 }
 
-// Returning users open straight from local data; the network catches up behind.
 export async function boot() {
   const keys = await loadKeys();
   secret = keys.secret;
@@ -58,7 +57,6 @@ export async function newCode() {
   return code;
 }
 
-// Panic wipe: chats, keys and the relay account. Cannot be undone.
 export async function wipeEverything() {
   await deleteAccount().catch(() => {});
   wipeLocal();

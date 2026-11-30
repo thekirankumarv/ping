@@ -1,4 +1,3 @@
-// Pure crypto (no RN imports, so tests run under tsx). X25519 per contact, XChaCha20-Poly1305 boxes.
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { bytesToUtf8, utf8ToBytes } from '@noble/ciphers/utils.js';
 import { x25519 } from '@noble/curves/ed25519.js';
@@ -63,7 +62,7 @@ export function safetyNumber(a: Uint8Array, b: Uint8Array) {
   return Array.from({ length: 12 }, (_, i) => String(((h[i * 2] << 8) | h[i * 2 + 1]) % 100000).padStart(5, '0')).join(' ');
 }
 
-// Password-locked blob for backups. PBKDF2-SHA256 shares its primitives with the message crypto, so it matches on every runtime.
+// PBKDF2-SHA256 reuses the message crypto primitives, so it works on every runtime.
 const ROUNDS = 40_000;
 const stretch = (password: string, salt: Uint8Array, c: number) => pbkdf2Async(sha256, utf8ToBytes(password), salt, { c, dkLen: 32 });
 export async function lock(password: string, value: unknown) {

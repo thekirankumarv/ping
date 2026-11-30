@@ -108,7 +108,7 @@ function connect(stream: MediaStream) {
       clearTimeout(timer);
       set({ phase: 'live', started: Date.now() });
     }
-    // The other phone vanished (lost signal): give it time to come back. Hang-ups arrive as "bye" instead.
+    // Lost signal: give it time to come back. Hang-ups arrive as "bye".
     if (p.connectionState === 'disconnected') drop = setTimeout(() => finish('Connection lost', true), 10_000);
     if (p.connectionState === 'failed') finish('Connection lost', true);
   });
@@ -119,7 +119,6 @@ function connect(stream: MediaStream) {
   return p;
 }
 
-// Logs which path carried the call (host = same network, srflx = direct through NAT, relay = TURN).
 async function route(p: RTCPeerConnection) {
   const stats: Map<string, Record<string, unknown>> = await p.getStats().catch(() => new Map());
   const all = [...stats.values()];
@@ -149,14 +148,14 @@ export async function startCall(peer: string, video: boolean) {
     InCallManager.start({ media: video ? 'video' : 'audio', ringback: '_DTMF_' });
     InCallManager.setForceSpeakerphoneOn(video);
     if (!signal(peer, core.sealFor(peer, { t: 'offer', cid, sdp: o.sdp, video } satisfies Sig))) return finish('Not reachable', true);
-    // Always push: "online" lags minutes behind a swiped-away app. The phone's ringer skips it if PING is on screen.
+    // Always push: "online" lags minutes behind a swiped-away app.
     const token = core.contact(peer)?.push;
     pushed = !!token;
     callPush(token, core.myId(), video);
-    // A phone woken by the push missed the first offer; keep offering (with gathered candidates) until it rings.
+    // A phone woken by the push missed the first offer; keep offering until it rings.
     resend = setInterval(() => {
       const sdp = pc?.localDescription?.sdp;
-      // Also while ringing: their phone may have been killed after it rang, and reopening it needs the offer again.
+      // Also while ringing: a killed and reopened phone needs the offer again.
       const { phase } = get();
       if ((phase === 'calling' || phase === 'ringing') && sdp) send({ t: 'offer', cid, sdp, video });
     }, 1500);
@@ -169,7 +168,7 @@ export async function startCall(peer: string, video: boolean) {
 export async function accept() {
   const c = get();
   if (c.phase !== 'incoming' || !offer) return;
-  clearTimeout(timer); // the 45 s "missed" timer from ringing
+  clearTimeout(timer);
   stopRinging();
   set({ phase: 'connecting' });
   try {
@@ -273,7 +272,7 @@ async function onSig(peer: string, box: string) {
     if (core.contact(peer)?.state !== 'ok') return;
     if (seen.has(s.cid)) return;
     seen.add(s.cid);
-    // A new call from the same person means their old one is over, even if its hang-up never arrived.
+    // A new call from the same person ends their old one, even without a hang-up.
     if (c.phase !== 'idle' && c.phase !== 'ended') {
       if (peer !== c.peer) return signal(peer, core.sealFor(peer, { t: 'end', cid: s.cid, why: 'busy' } satisfies Sig));
       finish('Call ended', false);
@@ -282,7 +281,6 @@ async function onSig(peer: string, box: string) {
     pending = [];
     set({ ...IDLE, phase: 'incoming', cid: s.cid, peer, video: s.video, outgoing: false, speaker: s.video });
     signal(peer, core.sealFor(peer, { t: 'ring', cid: s.cid } satisfies Sig));
-    // In the background the push rings instead (RingService), with the notification to open PING from.
     if (AppState.currentState === 'active') ring();
     timer = setTimeout(() => finish('Missed', false), RING_MS);
     router.push({ pathname: '/call/[id]', params: { id: peer } });
@@ -316,7 +314,6 @@ async function onSig(peer: string, box: string) {
 
 export function startCalls() {
   handleSignals((peer, box) => void onSig(peer, box));
-  // Opened from the call notification: keep ringing, now from the app, until answered or declined.
   AppState.addEventListener('change', (st) => {
     if (st === 'active' && get().phase === 'incoming') ring();
   });

@@ -2,8 +2,7 @@ import Constants from 'expo-constants';
 import { downloadUpdate, installApk } from '../../modules/ping-call';
 import { readPrefs, writePrefs } from './prefs';
 
-// Updates come from the private releases repo, read with a read-only token baked in at build time
-// (EXPO_PUBLIC_RELEASES_TOKEN in .env.local, never committed).
+// Read-only token baked in at build time (EXPO_PUBLIC_RELEASES_TOKEN, never committed).
 const REPO = 'thekirankumarv/ping-releases';
 const TOKEN = process.env.EXPO_PUBLIC_RELEASES_TOKEN;
 export const version = Constants.expoConfig?.version ?? '0';
@@ -33,7 +32,6 @@ export async function install(r: Release) {
   return installApk(await downloadUpdate(r.asset, TOKEN!));
 }
 
-// Once a day, quietly: the newer release, if any, so the app can mention it.
 export async function dailyCheck(): Promise<Release | null> {
   const last = Number(readPrefs('ping.update.json').at ?? 0);
   if (!TOKEN || Date.now() - last < 86_400_000) return null;
