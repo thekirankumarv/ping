@@ -9,7 +9,7 @@ import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native'
 import * as core from '../lib/core';
 import { embed, firstUrl } from '../lib/links';
 import { retry } from '../lib/media';
-import { bytes, duration } from '../lib/time';
+import { bytes, clock, duration } from '../lib/time';
 import { useT } from '../lib/theme';
 import { cycleRate, seek, toggle, useVoice } from '../lib/voice';
 import { notify, tap } from './ui';
@@ -46,6 +46,62 @@ function Pending({ m, ink }: { m: core.Msg; ink: Ink }) {
     );
   if ((m.mine && m.status === 0) || (!m.mine && x.path)) return <ActivityIndicator size="small" color={ink.fg} />;
   return null;
+}
+
+// OpenStreetMap tiles; their policy asks for an identifying User-Agent and visible credit.
+export const OSM_HEADERS = { 'User-Agent': 'PING/1.0 (private messenger; github.com/thekirankumarv/ping)' };
+function project(lat: number, lng: number, z: number) {
+  const n = 256 * 2 ** z;
+  const r = (lat * Math.PI) / 180;
+  return { x: ((lng + 180) / 360) * n, y: ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n };
+}
+
+// A small map with a pin. Live ones say until when, and turn grey once over.
+export function LocationBody({ m, ink, width, now }: { m: core.Msg; ink: Ink; width: number; now: number }) {
+  const t = useT();
+  const loc = core.metaOf(m).loc;
+  if (!loc) return null;
+  const h = 150;
+  const z = 15;
+  const c = project(loc.lat, loc.lng, z);
+  const left = c.x - width / 2;
+  const top = c.y - h / 2;
+  const tiles: [number, number][] = [];
+  for (let x = Math.floor(left / 256); x <= Math.floor((left + width) / 256); x++)
+    for (let y = Math.floor(top / 256); y <= Math.floor((top + h) / 256); y++) tiles.push([x, y]);
+  const live = !!loc.until;
+  const on = live && loc.until! > now;
+  const label = !live ? 'Location' : on ? `Live until ${clock(loc.until!)}` : 'Live location ended';
+  const ago = Math.max(0, Math.round((now - loc.at) / 60_000));
+  return (
+    <Pressable
+      onPress={() => router.push(`/map/${m.id}`)}
+      onLongPress={ink.hold}
+      delayLongPress={260}
+      style={{ width, borderRadius: 16, overflow: 'hidden', backgroundColor: t.surface2 }}
+    >
+      <View style={{ height: h, overflow: 'hidden', opacity: live && !on ? 0.5 : 1 }}>
+        {tiles.map(([x, y]) => (
+          <Image
+            key={`${x}.${y}`}
+            source={{ uri: `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, headers: OSM_HEADERS }}
+            style={{ position: 'absolute', left: x * 256 - left, top: y * 256 - top, width: 256, height: 256 }}
+          />
+        ))}
+        <View style={{ position: 'absolute', left: width / 2 - 17, top: h / 2 - 34 }}>
+          <Ionicons name="location" size={34} color={on ? t.green : '#E5484D'} />
+        </View>
+        <Text style={{ position: 'absolute', right: 4, bottom: 2, fontSize: 9, color: '#333', backgroundColor: 'rgba(255,255,255,0.7)', paddingHorizontal: 3 }}>
+          © OpenStreetMap
+        </Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8 }}>
+        {on && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.green }} />}
+        <Text style={{ color: ink.fg, fontWeight: '700', fontSize: 14, flex: 1 }}>{label}</Text>
+        {on && <Text style={{ color: ink.sub, fontSize: 12 }}>{ago ? `${ago} min ago` : 'now'}</Text>}
+      </View>
+    </Pressable>
+  );
 }
 
 // Stickers and GIFs sit on the chat background, without a bubble.

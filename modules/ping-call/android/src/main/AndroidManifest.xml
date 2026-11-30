@@ -3,8 +3,13 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
   <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
   <application>
     <service android:name="expo.modules.pingcall.CallService" android:exported="false" android:foregroundServiceType="microphone|camera" />
     <service android:name="expo.modules.pingcall.RingService" android:exported="false" android:foregroundServiceType="shortService" />
+    <service android:name="expo.modules.pingcall.LocationService" android:exported="false" android:foregroundServiceType="location" />
+    <service android:name="expo.modules.pingcall.LocationTask" android:exported="false" />
   </application>
 </manifest>

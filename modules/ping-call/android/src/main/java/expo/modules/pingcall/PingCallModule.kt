@@ -45,6 +45,36 @@ class PingCallModule : Module() {
       context.getSharedPreferences("ping.previews", android.content.Context.MODE_PRIVATE).edit().putStringSet("chats", ids.toSet()).apply()
     }
 
+    // Where the phone is now: a fresh fix if one comes within 10 s, else the last known one; null if none.
+    AsyncFunction("currentLocation") { promise: Promise ->
+      val lm = context.getSystemService(android.location.LocationManager::class.java)
+      val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER).filter { lm.isProviderEnabled(it) }
+      val known = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+      val answer = { l: android.location.Location? ->
+        promise.resolve(l?.let { mapOf("lat" to it.latitude, "lng" to it.longitude, "acc" to it.accuracy.toDouble(), "at" to it.time.toDouble()) })
+      }
+      if (providers.isEmpty()) return@AsyncFunction answer(known)
+      var done = false
+      val timeout = android.os.Handler(android.os.Looper.getMainLooper())
+      timeout.postDelayed({ if (!done) { done = true; answer(known) } }, 10_000)
+      runCatching {
+        androidx.core.location.LocationManagerCompat.getCurrentLocation(lm, providers.first(), null as androidx.core.os.CancellationSignal?, ContextCompat.getMainExecutor(context)) { l ->
+          if (!done) { done = true; timeout.removeCallbacksAndMessages(null); answer(l ?: known) }
+        }
+      }.onFailure { if (!done) { done = true; answer(known) } }
+    }
+
+    // Live location runs natively until `until` (ms), so it keeps going with PING closed.
+    Function("startLive") { until: Double ->
+      runCatching { ContextCompat.startForegroundService(context, Intent(context, LocationService::class.java).putExtra("until", until.toLong())) }
+      Unit
+    }
+
+    Function("stopLive") {
+      context.stopService(Intent(context, LocationService::class.java))
+      Unit
+    }
+
     Function("ringtoneName") { Ring.name(context) }
 
     // Android's own ringtone picker; resolves with the new tone's name, or null if cancelled.

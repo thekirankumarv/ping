@@ -53,7 +53,10 @@ export type Meta = {
   link?: Link;
   bg?: string;
   call?: CallInfo;
+  loc?: Loc;
 };
+// A shared location. Live ones keep updating until `until`; `at` is when this fix was taken.
+export type Loc = { lat: number; lng: number; acc?: number; at: number; until?: number };
 export type CallInfo = { video: boolean; out: boolean; outcome: 'done' | 'missed' | 'declined' | 'no-answer' | 'busy'; dur?: number };
 // status: 0 sending, 1 sent, 2 delivered, 3 read.
 export type Msg = {
@@ -101,6 +104,8 @@ export type Ev = (
   // Group created or changed, from its owner: the whole roster each time.
   | { t: 'gc'; name: string; members: Member[] }
   | { t: 'gl' }
+  // Live location moved (or ended: until <= now).
+  | { t: 'lu'; id: string; loc: Loc }
 ) & { g?: string };
 // A group member: their key and push token travel in the roster, so members who aren't each other's contacts can talk.
 export type Member = { id: string; pub: string; push?: string | null };
@@ -383,6 +388,8 @@ export function summary(m: Msg) {
       return '✨ Sticker';
     case 'gif':
       return `GIF${cap}`;
+    case 'location':
+      return x.loc?.until ? '📍 Live location' : '📍 Location';
     default:
       return plain(m.body);
   }
@@ -569,6 +576,22 @@ export function shipMedia(id: string, remote: { path: string; key: string }, qui
 }
 export const mediaFailed = (id: string) => patchMeta(id, { failed: true });
 export const setLocal = (id: string, local: string) => patchMeta(id, { local, path: undefined, key: undefined });
+
+export function sendLocation(chat: string, loc: Loc) {
+  const m = insertMine(chat, 'location', '', { loc }, {});
+  if (!m) return;
+  send(chat, { t: 'm', ...m, kind: 'location', meta: { loc } });
+  changed(chat);
+  return m.id;
+}
+// Live location: each move updates the same message everywhere, without a notification.
+export function moveLocation(id: string, loc: Loc) {
+  const m = message(id);
+  if (!m?.mine || m.gone || m.kind !== 'location') return;
+  patchMeta(id, { loc });
+  send(m.chat, { t: 'lu', id, loc });
+}
+export const liveNow = (m: Msg) => m.kind === 'location' && !m.gone && (metaOf(m).loc?.until ?? 0) > clock();
 
 export function setLink(id: string, link: Link) {
   const m = message(id);
@@ -914,6 +937,9 @@ function applyChat(from: string, chat: string, ev: Ev, name: string): string | v
       break;
     case 'lp':
       if (theirs && !m.gone) patchMeta(ev.id, { link: ev.link });
+      break;
+    case 'lu':
+      if (theirs && !m.gone && m.kind === 'location') patchMeta(ev.id, { loc: ev.loc });
       break;
     case 's':
       for (const id of ev.ids) {

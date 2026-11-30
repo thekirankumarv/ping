@@ -9,7 +9,7 @@ import { summary, type Msg } from '../lib/core';
 import { clock, left } from '../lib/time';
 import { useLook, useT } from '../lib/theme';
 import { Markdown } from './Markdown';
-import { AlbumBody, FileBody, ImageBody, LinkCard, OnceBody, StickerBody, VoiceBody, type Ink } from './Media';
+import { AlbumBody, FileBody, ImageBody, LinkCard, LocationBody, OnceBody, StickerBody, VoiceBody, type Ink } from './Media';
 import { haptic } from './ui';
 
 const LONG = 1200;
@@ -111,7 +111,7 @@ export const Bubble = memo(function Bubble(p: Props) {
     : { borderTopLeftRadius: p.joinTop ? r : R, borderBottomLeftRadius: p.joinBottom ? r : R };
   const hold = () => (haptic.medium(), p.onMenu(m));
   const ink: Ink = { fg, sub, strong, on, hold };
-  const tight = m.kind === 'image' && !m.once && !m.gone;
+  const tight = ((m.kind === 'image' && !m.once) || m.kind === 'location') && !m.gone;
   const mediaW = Math.min(screen * 0.68, 280);
   const long = m.body.length > LONG || m.body.split('\n').length > 24;
   const reacts = Object.values(JSON.parse(m.reacts) as Record<string, string>);
@@ -206,6 +206,7 @@ export const Bubble = memo(function Bubble(p: Props) {
                     <ImageBody m={m} ink={ink} width={mediaW} />
                   ))}
                 {m.kind === 'sticker' && <StickerBody m={m} ink={ink} />}
+                {m.kind === 'location' && <LocationBody m={m} ink={ink} width={Math.min(mediaW, 260)} now={p.now} />}
                 {m.kind === 'file' && <FileBody m={m} ink={ink} />}
                 {m.kind === 'voice' && <VoiceBody m={m} ink={ink} />}
                 {!!m.body && (

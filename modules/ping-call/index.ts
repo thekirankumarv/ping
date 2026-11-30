@@ -2,6 +2,8 @@ import { requireNativeModule } from 'expo';
 
 // Keeps the mic (and camera) live while PING is in the background or the screen is locked during a call.
 // Android silences both for background apps unless a foreground service is running, shown as "Ongoing call".
+export type Fix = { lat: number; lng: number; acc: number; at: number };
+
 const native = requireNativeModule<{
   start(title: string, video: boolean): void;
   stop(): void;
@@ -10,6 +12,9 @@ const native = requireNativeModule<{
   ringing(): { chat: string; video: boolean } | null;
   ringtoneName(): string;
   setPreviewChats(ids: string[]): void;
+  currentLocation(): Promise<Fix | null>;
+  startLive(until: number): void;
+  stopLive(): void;
   pickRingtone(): Promise<string | null>;
 }>('PingCall');
 
@@ -28,3 +33,8 @@ export const setPreviewChats = (ids: string[]) => native.setPreviewChats(ids);
 // Call ringtone, chosen with Android's own picker. Defaults to the phone's ringtone.
 export const ringtoneName = () => native.ringtoneName();
 export const pickRingtone = () => native.pickRingtone();
+
+// Location: one fix now, or live updates until a time (they reach lib/location.ts even with PING closed).
+export const currentLocation = () => native.currentLocation();
+export const startLive = (until: number) => native.startLive(until);
+export const stopLive = () => native.stopLive();

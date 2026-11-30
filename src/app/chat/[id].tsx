@@ -18,11 +18,12 @@ import { Composer, type ComposerHandle, type SendOpts } from '../../components/C
 import { MessageMenu } from '../../components/MessageMenu';
 import { TypingBubble } from '../../components/Typing';
 import { Wallpaper } from '../../components/Wallpaper';
-import { ask, Btn, goBack, haptic, IconBtn, notify, Seg, Sheet, tap, toast, type IconName } from '../../components/ui';
+import { ask, Btn, busy, goBack, haptic, IconBtn, notify, Seg, Sheet, tap, toast, type IconName } from '../../components/ui';
 import * as core from '../../lib/core';
 import { useLive } from '../../lib/db';
 import { attachPreview, MAX_FILE, sendFile, sendImage, sendSticker, sendVoice } from '../../lib/media';
 import { addSticker } from '../../lib/stickers';
+import { shareLocation } from '../../lib/location';
 import { StickerSheet } from '../../components/Stickers';
 import { clearChatAlert } from '../../lib/push';
 import { sendTyping, usePeer } from '../../lib/relay';
@@ -32,11 +33,12 @@ import { ChatPreset, DISPLAY, isPreset, useT } from '../../lib/theme';
 
 const JOIN_MS = 5 * 60_000;
 const ALBUM_MS = 60_000;
-type Pick = 'photos' | 'camera' | 'doc';
+type Pick = 'photos' | 'camera' | 'doc' | 'location';
 const ATTACH: [IconName, string, string, Pick][] = [
   ['images', 'Photos', '#4F8BFF', 'photos'],
   ['camera', 'Camera', '#FF5F7A', 'camera'],
   ['document-text', 'Document', '#9B6BFF', 'doc'],
+  ['location', 'Location', '#2EE59D', 'location'],
 ];
 
 export default function ChatScreen() {
@@ -64,7 +66,7 @@ function Chat() {
   const [reply, setReply] = useState<core.Msg | null>(null);
   const [menu, setMenu] = useState<core.Msg | null>(null);
   const [flash, setFlash] = useState<string>();
-  const [sheet, setSheet] = useState<'timer' | 'attach' | 'remind' | 'stickers' | null>(null);
+  const [sheet, setSheet] = useState<'timer' | 'attach' | 'remind' | 'stickers' | 'location' | null>(null);
   const [remindFor, setRemindFor] = useState<core.Msg | null>(null);
   const [shots, setShots] = useState<string[]>([]);
   const [hd, setHd] = useState<'sd' | 'hd'>('sd');
@@ -220,7 +222,13 @@ function Chat() {
       notify('Couldn’t open that file');
     }
   };
-  const attach = (k: Pick) => (k === 'photos' ? pickPhotos() : k === 'camera' ? camera() : doc());
+  const attach = (k: Pick) => (k === 'photos' ? pickPhotos() : k === 'camera' ? camera() : k === 'location' ? setSheet('location') : doc());
+  const locate = async (minutes?: number) => {
+    setSheet(null);
+    const r = await busy('Finding you…', () => shareLocation(id, minutes));
+    if (r === 'denied') notify('Location needed', 'Allow location for PING in Android settings to share where you are.');
+    else if (r === 'no-fix') notify('Couldn’t find you', 'Turn on location (GPS) and try again.');
+  };
   const pin = pins[pinAt % Math.max(1, pins.length)];
 
   return (
@@ -556,6 +564,45 @@ function Chat() {
         </View>
         <Text style={{ color: t.dim, fontSize: 12, textAlign: 'center', marginTop: 10 }}>
           Photos are compressed. Files up to {MAX_FILE / 1024 / 1024} MB. Everything is end-to-end encrypted.
+        </Text>
+      </Sheet>
+
+      <Sheet visible={sheet === 'location'} onClose={() => setSheet(null)} title="Share location">
+        <Pressable
+          onPress={() => locate()}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Ionicons name="location-outline" size={22} color={t.accent} />
+          <Text style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>Send current location</Text>
+        </Pressable>
+        <Text style={{ color: t.sub, fontSize: 13, fontWeight: '700', marginTop: 6, marginBottom: 4 }}>Share live location</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {(
+            [
+              [15, '15 min'],
+              [60, '1 hour'],
+              [480, '8 hours'],
+            ] as const
+          ).map(([min, label]) => (
+            <Pressable
+              key={min}
+              onPress={() => locate(min)}
+              style={({ pressed }) => ({
+                flex: 1,
+                alignItems: 'center',
+                paddingVertical: 12,
+                borderRadius: 14,
+                backgroundColor: t.accentDim,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <Text style={{ color: t.accent, fontWeight: '800' }}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={{ color: t.dim, fontSize: 12, marginTop: 12, lineHeight: 17 }}>
+          Live location keeps updating while PING is closed, until the time ends or you stop it. Your location is end-to-end encrypted; the map is drawn from
+          OpenStreetMap.
         </Text>
       </Sheet>
 
