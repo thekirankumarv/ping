@@ -15,11 +15,10 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import Animated, { Easing, FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppLockHost } from '../components/AppLock';
-import { ask, Btn, busy, BusyHost, DialogHost, notify, toast, ToastHost } from '../components/ui';
+import { ask, Btn, busy, BusyHost, DialogHost, notify, ToastHost } from '../components/ui';
 import { restoreBackup } from '../lib/backup';
 import { boot, setup, useMe } from '../lib/boot';
 import { usePrivacy } from '../lib/privacy';
-import { dailyCheck } from '../lib/update';
 import { DISPLAY, useT } from '../lib/theme';
 import { Mark } from '../components/Mark';
 import { RingingBanner } from '../components/Ringing';
@@ -126,9 +125,6 @@ export default function Root() {
   }, []);
   useEffect(() => {
     if (state !== 'loading') SplashScreen.hideAsync().catch(() => {});
-  }, [state]);
-  useEffect(() => {
-    if (state === 'ready') dailyCheck().then((r) => r && toast(`PING ${r.version} is out · Settings → Check for updates`, 'cloud-download'));
   }, [state]);
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(t.bg);

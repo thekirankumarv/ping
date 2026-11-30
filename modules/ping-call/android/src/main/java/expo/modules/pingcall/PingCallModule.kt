@@ -71,47 +71,6 @@ class PingCallModule : Module() {
       Unit
     }
 
-    // GitHub redirects to signed storage, which must not get the token, so follow redirects by hand.
-    AsyncFunction("downloadUpdate") { url: String, token: String ->
-      var target = java.net.URL(url)
-      var auth = true
-      var conn: java.net.HttpURLConnection
-      while (true) {
-        conn = target.openConnection() as java.net.HttpURLConnection
-        conn.instanceFollowRedirects = false
-        conn.setRequestProperty("Accept", "application/octet-stream")
-        conn.setRequestProperty("User-Agent", "PING")
-        if (auth) conn.setRequestProperty("Authorization", "Bearer $token")
-        val code = conn.responseCode
-        if (code !in 300..399) {
-          if (code != 200) throw Exception("Download failed ($code)")
-          break
-        }
-        target = java.net.URL(target, conn.getHeaderField("Location"))
-        auth = false
-        conn.disconnect()
-      }
-      val out = java.io.File(context.cacheDir, "ping-update.apk")
-      conn.inputStream.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
-      out.absolutePath
-    }
-
-    Function("installApk") { path: String ->
-      if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-        context.startActivity(
-          Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        return@Function "permission"
-      }
-      val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.FileSystemFileProvider", java.io.File(path))
-      context.startActivity(
-        Intent(Intent.ACTION_VIEW)
-          .setDataAndType(uri, "application/vnd.android.package-archive")
-          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-      )
-      "started"
-    }
-
     Function("ringtoneName") { Ring.name(context) }
 
     AsyncFunction("pickRingtone") { promise: Promise ->

@@ -13,8 +13,6 @@ const native = requireNativeModule<{
   currentLocation(): Promise<Fix | null>;
   startLive(until: number): void;
   stopLive(): void;
-  downloadUpdate(url: string, token: string): Promise<string>;
-  installApk(path: string): 'started' | 'permission';
   pickRingtone(): Promise<string | null>;
 }>('PingCall');
 
@@ -35,6 +33,3 @@ export const pickRingtone = () => native.pickRingtone();
 export const currentLocation = () => native.currentLocation();
 export const startLive = (until: number) => native.startLive(until);
 export const stopLive = () => native.stopLive();
-
-export const downloadUpdate = (url: string, token: string) => native.downloadUpdate(url, token);
-export const installApk = (path: string) => native.installApk(path);

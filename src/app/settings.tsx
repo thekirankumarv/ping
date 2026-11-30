@@ -18,7 +18,6 @@ import { gc } from '../lib/media';
 import { setPrivacy, usePrivacy } from '../lib/privacy';
 import { applyPrivacy } from '../lib/relay';
 import { bytes } from '../lib/time';
-import { canUpdate, install, latest, newer, version } from '../lib/update';
 import { DISPLAY, DISPLAY_MED, PRESETS, presetTheme, setLook, useLook, useT, type Bubble as BubbleStyle, type Mode, type Preset } from '../lib/theme';
 
 const now = Date.now();
@@ -301,31 +300,6 @@ export default function Settings() {
           }
         />
       </Card>
-
-      {canUpdate && (
-        <>
-          <Section title="Updates" />
-          <Card>
-            <Row
-              icon="cloud-download-outline"
-              title="Check for updates"
-              sub={`You have PING ${version}`}
-              onPress={() =>
-                busy('Checking…', latest)
-                  .then((r) => {
-                    if (!r || !newer(r.version, version)) return toast('You’re on the latest version', 'checkmark-circle');
-                    confirm(`Update to ${r.version}?`, `${r.notes.replace(/[*_`#]/g, '').slice(0, 400)}\n\n${bytes(r.size)} download.`, 'Update', () =>
-                      busy('Downloading update…', () => install(r))
-                        .then((how) => how === 'permission' && notify('One more step', 'Allow installs from PING, then tap Check for updates again.'))
-                        .catch(() => notify('Update failed', 'Check your connection and try again.')),
-                    );
-                  })
-                  .catch(() => notify('Couldn’t check', 'Check your connection and try again.'))
-              }
-            />
-          </Card>
-        </>
-      )}
 
       <Section title="Danger zone" />
       <Card>
