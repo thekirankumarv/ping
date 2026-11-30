@@ -3,6 +3,7 @@ import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../components/Avatar';
 import { confirm, Empty, haptic, Header, IconBtn } from '../components/ui';
 import * as core from '../lib/core';
@@ -65,6 +66,7 @@ function CallItem({ m }: { m: core.CallRow }) {
 
 export default function Calls() {
   const t = useT();
+  const ins = useSafeAreaInsets();
   const all = useLive(core.calls, '');
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
@@ -76,28 +78,30 @@ export default function Calls() {
     : all;
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Header
-        title="Calls"
-        back
-        right={
-          all.length ? (
-            <IconBtn
-              name="trash-outline"
-              label="Clear call history"
-              onPress={() =>
-                confirm(
-                  'Clear all calls?',
-                  'Every call is removed from history and from your chats, on this phone only.',
-                  'Clear all',
-                  () => core.deleteCalls(),
-                  true,
-                )
-              }
-            />
-          ) : null
-        }
-      />
+    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: ins.top + 8 }}>
+      <View style={{ paddingHorizontal: 18 }}>
+        <Header
+          title="Calls"
+          back
+          right={
+            all.length ? (
+              <IconBtn
+                name="trash-outline"
+                label="Clear call history"
+                onPress={() =>
+                  confirm(
+                    'Clear all calls?',
+                    'Every call is removed from history and from your chats, on this phone only.',
+                    'Clear all',
+                    () => core.deleteCalls(),
+                    true,
+                  )
+                }
+              />
+            ) : null
+          }
+        />
+      </View>
       {all.length > 0 && (
         <View
           style={{

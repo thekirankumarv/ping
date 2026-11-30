@@ -250,45 +250,34 @@ export default function Chats() {
         )}
       </View>
 
-      {!searching && (
-        <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 6 }}>
-          {(
-            [
-              ['all', 'All'],
-              ['unread', `Unread${all.some((c) => c.unread) ? ` ${all.filter((c) => c.unread).length}` : ''}`],
-              ...(hasGroups ? ([['groups', 'Groups']] as const) : []),
-            ] as const
-          ).map(([k, text]) => (
-            <Pressable
-              key={k}
-              onPress={() => (tap(), setFilter(k))}
-              accessibilityState={{ selected: show === k }}
-              style={{
-                paddingHorizontal: 14,
-                paddingVertical: 7,
-                borderRadius: 999,
-                backgroundColor: show === k ? t.accentDim : t.surface,
-                borderWidth: 1,
-                borderColor: show === k ? t.accent : t.line,
-              }}
-            >
-              <Text style={{ color: show === k ? t.accent : t.sub, fontWeight: '700', fontSize: 13.5 }}>{text}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-
       <FlashList
         data={list}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => <ChatRow c={item} onMenu={setMenu} />}
         ListHeaderComponent={
-          !q && show === 'all' ? (
+          !q ? (
             <>
-              <Stories />
-              {requests.map((c) => (
-                <Request key={c.id} c={c} />
-              ))}
+              {show === 'all' && <Stories />}
+              <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingTop: 2, paddingBottom: 6 }}>
+                {(
+                  [
+                    ['all', 'All'],
+                    ['unread', `Unread${all.some((c) => c.unread) ? ` ${all.filter((c) => c.unread).length}` : ''}`],
+                    ...(hasGroups ? ([['groups', 'Groups']] as const) : []),
+                  ] as const
+                ).map(([k, text]) => (
+                  <Pressable
+                    key={k}
+                    onPress={() => (tap(), setFilter(k))}
+                    accessibilityState={{ selected: show === k }}
+                    hitSlop={6}
+                    style={{ paddingHorizontal: 11, paddingVertical: 3.5, borderRadius: 999, backgroundColor: show === k ? t.accentDim : t.surface }}
+                  >
+                    <Text style={{ color: show === k ? t.accent : t.sub, fontWeight: '600', fontSize: 12.5 }}>{text}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              {show === 'all' && requests.map((c) => <Request key={c.id} c={c} />)}
             </>
           ) : null
         }

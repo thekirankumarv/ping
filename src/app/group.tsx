@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../components/Avatar';
 import { Empty, haptic, Header, tap } from '../components/ui';
 import * as core from '../lib/core';
@@ -11,6 +12,7 @@ import { useT } from '../lib/theme';
 // New group, or (with ?add=<group>) more people for an existing one. Only your own contacts can be added.
 export default function NewGroup() {
   const t = useT();
+  const ins = useSafeAreaInsets();
   const { add } = useLocalSearchParams<{ add?: string }>();
   const already = new Set(add ? core.membersOf(add).map((m) => m.id) : []);
   const people = useLive(() => core.connected().map((id) => core.contact(id)!), '').filter((c) => !already.has(c.id));
@@ -27,34 +29,36 @@ export default function NewGroup() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Header
-        title={add ? 'Add members' : 'New group'}
-        back
-        right={
-          ready ? (
-            <Pressable
-              onPress={done}
-              accessibilityLabel={add ? 'Add' : 'Create group'}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                paddingHorizontal: 14,
-                paddingVertical: 8,
-                borderRadius: 999,
-                backgroundColor: t.accent,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <Ionicons name="checkmark" size={18} color={t.onAccent} />
-              <Text style={{ color: t.onAccent, fontWeight: '800' }}>
-                {add ? 'Add' : 'Create'} · {picked.length}
-              </Text>
-            </Pressable>
-          ) : null
-        }
-      />
+    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: ins.top + 8 }}>
+      <View style={{ paddingHorizontal: 18 }}>
+        <Header
+          title={add ? 'Add members' : 'New group'}
+          back
+          right={
+            ready ? (
+              <Pressable
+                onPress={done}
+                accessibilityLabel={add ? 'Add' : 'Create group'}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 999,
+                  backgroundColor: t.accent,
+                  opacity: pressed ? 0.7 : 1,
+                })}
+              >
+                <Ionicons name="checkmark" size={18} color={t.onAccent} />
+                <Text style={{ color: t.onAccent, fontWeight: '800' }}>
+                  {add ? 'Add' : 'Create'} · {picked.length}
+                </Text>
+              </Pressable>
+            ) : null
+          }
+        />
+      </View>
       {!add && (
         <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
           <TextInput
