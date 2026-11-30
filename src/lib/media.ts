@@ -134,8 +134,10 @@ async function upload(id: string, quiet?: boolean, attempt = 1) {
   try {
     const key = randomBytes(32);
     tmp.writeSync(sealBytes(key, await new File(local).bytes()));
-    const path = await put(tmp, m.chat);
-    core.shipMedia(id, { path, key: b64(key) }, quiet);
+    // Each person can only read their own folder, so a group gets one upload per member.
+    const group = core.membersOf(m.chat).filter((x) => x.id !== core.myId());
+    if (!core.contact(m.chat)?.members) core.shipMedia(id, { path: await put(tmp, m.chat), key: b64(key) }, quiet);
+    else for (const x of group) core.shipMedia(id, { path: await put(tmp, x.id), key: b64(key) }, quiet, x.id);
   } catch {
     if (attempt < 3) setTimeout(() => upload(id, quiet, attempt + 1), attempt * 2000);
     else core.mediaFailed(id);

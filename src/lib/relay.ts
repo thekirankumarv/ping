@@ -139,8 +139,8 @@ async function drain() {
 // Their phone drops it while PING is on screen.
 const flushNow = () =>
   serial(async () => {
-    const me = core.myId();
-    for (const p of await core.flush(transport)) sendPush(core.contact(p)?.push, me);
+    // In a group the push names the group, so their notification opens it.
+    for (const [p, chat] of await core.flush(transport)) sendPush(core.pushOf(p), chat);
   });
 export const flushSoon = () => void flushNow();
 

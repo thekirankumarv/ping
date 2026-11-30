@@ -182,7 +182,7 @@ const both = async () => {
   as(A, () => core.sendText('bob', 'shh', { quiet: true }));
   assert.deepEqual(await as(A, () => core.flush(tr)), []);
   as(A, () => core.sendText('bob', 'hey'));
-  assert.deepEqual(await as(A, () => core.flush(tr)), ['bob']);
+  assert.deepEqual(await as(A, () => core.flush(tr)), [['bob', 'alice']], 'push goes to Bob, naming the chat as he sees it');
 
   // Stories: shared with contacts, viewers reported back, gone after 24 hours.
   const story = as(A, () => core.addStory('text', 'Beach day 🌊', { bg: 'volt' }))!;
@@ -241,6 +241,78 @@ const both = async () => {
   as(B, () => core.unblock('alice'));
   await sync(B);
   as(B, () => assert.ok(core.chats().length === 1));
+
+  // Groups: Alice groups Bob and Carol, who aren't each other's contacts.
+  const C = phone('carol');
+  pubs.carol = b64(C.key.pub);
+  const all3 = async () => {
+    for (const p of [A, B, C, A, B, C]) await sync(p);
+  };
+  as(A, () => core.addContact('carol', pubs.carol, 'Carol'));
+  await all3();
+  as(C, () => core.accept('alice', 'Alice'));
+  await all3();
+  const g = as(A, () => core.createGroup('Trip', ['bob', 'carol']));
+  await all3();
+  as(B, () => {
+    assert.equal(core.contact(g)?.label, 'Trip');
+    assert.ok(core.inGroup(g));
+    assert.ok(!core.connected().includes(g), 'a group is not a person');
+  });
+  as(C, () => assert.equal(core.membersOf(g).length, 3));
+
+  // Bob writes: one push each to Alice and Carol, naming the group.
+  const gm = as(B, () => core.sendText(g, 'who brings snacks?'))!;
+  assert.deepEqual((await as(B, () => core.flush(tr))).sort(), [
+    ['alice', g],
+    ['carol', g],
+  ]);
+  await all3();
+  as(C, () => {
+    const m = core.message(gm)!;
+    assert.equal(m.chat, g);
+    assert.equal(m.author, 'bob');
+    assert.equal(core.memberName('bob'), 'Member BOB');
+    assert.equal(core.memberName('alice'), 'Alice');
+  });
+  as(A, () => assert.equal(core.message(gm)?.body, 'who brings snacks?'));
+  as(B, () => assert.equal(core.message(gm)?.status, 2, 'delivered'));
+
+  // Edits and reactions reach everyone; Carol replies to Bob without being his contact.
+  as(B, () => core.edit(gm, 'who brings chips?'));
+  as(C, () => core.react(gm, '🔥'));
+  const reply = as(C, () => core.sendText(g, 'me!', { reply: gm }))!;
+  await all3();
+  as(A, () => assert.equal(core.message(gm)?.body, 'who brings chips?'));
+  as(B, () => {
+    assert.equal(JSON.parse(core.message(gm)!.reacts).carol, '🔥');
+    assert.equal(core.message(reply)?.author, 'carol');
+  });
+
+  // Only the owner changes the roster. Removed members stop getting messages and can't send.
+  as(B, () => core.setMembers(g, [], ['carol']));
+  await all3();
+  as(C, () => assert.ok(core.inGroup(g), 'Bob is not the owner'));
+  as(A, () => core.setMembers(g, [], ['carol']));
+  await all3();
+  as(C, () => {
+    assert.ok(!core.inGroup(g));
+    assert.equal(core.sendText(g, 'still here?'), undefined);
+  });
+  const after = as(B, () => core.sendText(g, 'just us now'))!;
+  await all3();
+  as(C, () => assert.equal(core.message(after), undefined));
+  as(A, () => assert.equal(core.message(after)?.body, 'just us now'));
+
+  // Leaving tells the others.
+  as(B, () => core.leaveGroup(g));
+  await all3();
+  as(A, () =>
+    assert.deepEqual(
+      core.membersOf(g).map((m) => m.id),
+      ['alice'],
+    ),
+  );
 
   console.log('core ok');
 })().catch((e) => {

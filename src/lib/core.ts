@@ -80,7 +80,8 @@ export type Msg = {
 };
 
 type Wire = { kind?: Kind; meta?: Meta; once?: 1 | 2; quiet?: 1 };
-export type Ev =
+// g: the group a message or change belongs to; absent in one-to-one chats.
+export type Ev = (
   | { t: 'hi'; push?: string | null }
   | { t: 'ok'; push?: string | null }
   | ({ t: 'm'; id: string; body: string; reply?: string | null; ttl: number; ts: number } & Wire)
@@ -96,7 +97,13 @@ export type Ev =
   | { t: 'push'; push: string | null }
   | { t: 'st'; id: string; kind: StoryKind; body: string; meta: Meta; ts: number; exp: number }
   | { t: 'sv'; id: string }
-  | { t: 'sd'; id: string };
+  | { t: 'sd'; id: string }
+  // Group created or changed, from its owner: the whole roster each time.
+  | { t: 'gc'; name: string; members: Member[] }
+  | { t: 'gl' }
+) & { g?: string };
+// A group member: their key and push token travel in the roster, so members who aren't each other's contacts can talk.
+export type Member = { id: string; pub: string; push?: string | null };
 
 export type StoryKind = 'image' | 'text';
 export type Story = { id: string; author: string; kind: StoryKind; body: string; meta: string | null; ts: number; exp: number; seen: 0 | 1 };
@@ -182,7 +189,7 @@ const newId = () => Array.from(randomBytes(12), (b) => b.toString(16).padStart(2
 function keyFor(peer: string, pub?: string) {
   let k = keys.get(peer);
   if (!k) {
-    const p = pub ?? contact(peer)?.pub;
+    const p = pub ?? contact(peer)?.pub ?? rosterMember(peer)?.pub;
     if (!p) throw new Error('Unknown contact');
     keys.set(peer, (k = sharedKey(me.secret, unb64(p))));
   }
@@ -190,6 +197,12 @@ function keyFor(peer: string, pub?: string) {
 }
 function send(peer: string, ev: Ev, due?: number) {
   if (peer === me.id) return;
+  // A group is a chat whose events go to each member, sealed for each.
+  const group = contact(peer)?.members;
+  if (group) {
+    for (const m of JSON.parse(group) as Member[]) send(m.id, { ...ev, g: peer }, due);
+    return;
+  }
   db.run('insert into outbox (peer, ev, due, mid) values (?, ?, ?, ?)', peer, JSON.stringify(ev), due ?? null, 'id' in ev ? ev.id : null);
   kick();
 }
@@ -211,6 +224,77 @@ function patchMeta(id: string, patch: Partial<Meta>) {
 // Queries
 
 export const contact = (id: string) => db.get<Contact>('select * from contacts where id = ?', id);
+
+// Groups
+
+export const membersOf = (chat: string): Member[] => {
+  const m = contact(chat)?.members;
+  return m ? JSON.parse(m) : [];
+};
+export const inGroup = (chat: string) => membersOf(chat).some((m) => m.id === me.id);
+// Someone known only from a group roster: their key and push token.
+function rosterMember(id: string): Member | undefined {
+  for (const g of db.all<{ members: string }>('select members from contacts where members is not null')) {
+    const m = (JSON.parse(g.members) as Member[]).find((x) => x.id === id);
+    if (m) return m;
+  }
+}
+export const pushOf = (id: string) => contact(id)?.push ?? rosterMember(id)?.push ?? null;
+// Members you haven't saved as contacts show by a short tag; PING has no profile names.
+export const memberName = (id: string | null) =>
+  !id ? '' : id === me.id ? 'You' : contact(id)?.state === 'ok' ? contact(id)!.label : `Member ${id.slice(0, 4).toUpperCase()}`;
+function roster(chat: string, members: Member[], name?: string) {
+  db.run('update contacts set members = ?, label = coalesce(?, label) where id = ?', JSON.stringify(members), name ?? null, chat);
+}
+const memberOf = (id: string): Member => ({ id, pub: contact(id)!.pub, push: id === me.id ? me.push : contact(id)!.push });
+
+export function createGroup(name: string, ids: string[]) {
+  const id = `g${newId()}`;
+  const members = [me.id, ...ids.filter((i) => contact(i)?.state === 'ok')].map(memberOf);
+  db.run(
+    "insert into contacts (id, label, pub, state, created, members, owner) values (?, ?, ?, 'ok', ?, ?, ?)",
+    id,
+    name,
+    id,
+    clock(),
+    JSON.stringify(members),
+    me.id,
+  );
+  sys(id, 'You created this group');
+  send(id, { t: 'gc', name, members });
+  return id;
+}
+// Owner only. Adds your contacts, or removes members (they get told so their copy stops).
+export function setMembers(chat: string, add: string[], remove: string[] = []) {
+  const c = contact(chat);
+  if (!c?.members || c.owner !== me.id) return;
+  const gone = new Set(remove);
+  const now = membersOf(chat).filter((m) => !gone.has(m.id));
+  for (const id of add) if (contact(id)?.state === 'ok' && !now.some((m) => m.id === id)) now.push(memberOf(id));
+  const ev: Ev = { t: 'gc', name: c.label, members: now };
+  for (const id of gone) send(id, { ...ev, g: chat });
+  roster(chat, now);
+  send(chat, ev);
+  if (add.length) sys(chat, `You added ${add.map(memberName).join(', ')}`);
+  if (remove.length) sys(chat, `You removed ${remove.map(memberName).join(', ')}`);
+}
+export function renameGroup(chat: string, name: string) {
+  const c = contact(chat);
+  if (!c?.members) return;
+  if (c.owner === me.id) send(chat, { t: 'gc', name, members: membersOf(chat) });
+  roster(chat, membersOf(chat), name);
+  changed(chat);
+}
+// The chat stays, read-only, until you delete it.
+export function leaveGroup(chat: string) {
+  if (!inGroup(chat)) return;
+  send(chat, { t: 'gl' });
+  roster(
+    chat,
+    membersOf(chat).filter((m) => m.id !== me.id),
+  );
+  sys(chat, 'You left');
+}
 export const message = (id: string) => db.get<Msg>('select * from messages where id = ?', id);
 export const messages = (chat: string) => db.all<Msg>('select * from messages where chat = ? order by ts desc, rowid desc', chat);
 export const unread = (chat: string) => db.get<{ n: number }>('select count(*) n from messages where chat = ? and mine = 0 and status < 3', chat)!.n;
@@ -376,6 +460,7 @@ export function setPush(push: string | null) {
   if (push === me.push) return;
   me.push = push;
   for (const id of connected()) send(id, { t: 'push', push });
+  for (const g of db.all<{ id: string }>('select id from contacts where members is not null')) if (inGroup(g.id)) send(g.id, { t: 'push', push });
 }
 
 // Messages
@@ -425,7 +510,7 @@ type SendOpts = { reply?: string | null; ttl?: number; quiet?: boolean; at?: num
 
 function insertMine(chat: string, kind: Kind, body: string, meta: Meta | null, o: SendOpts) {
   const c = contact(chat);
-  if (c?.state !== 'ok') return;
+  if (c?.state !== 'ok' || (c.members && !inGroup(chat))) return;
   const self = isSelf(chat);
   const m = { id: newId(), body, reply: o.reply ?? null, ttl: self ? 0 : (o.ttl ?? c.ttl), ts: o.at ?? clock() };
   db.run(
@@ -461,13 +546,15 @@ export function addMedia(chat: string, kind: Kind, meta: Meta, o: SendOpts & { b
   changed(chat);
   return m.id;
 }
-export function shipMedia(id: string, remote: { path: string; key: string }, quiet?: boolean) {
+// In a group each member gets their own upload, so `to` sends the event to just that member.
+export function shipMedia(id: string, remote: { path: string; key: string }, quiet?: boolean, to?: string) {
   const m = message(id);
   if (!m?.mine || m.gone) return;
   const { local: _, failed: __, ...meta } = metaOf(m);
   if (m.once) patchMeta(id, { local: undefined, failed: undefined });
   else patchMeta(id, { failed: undefined });
-  send(m.chat, {
+  send(to ?? m.chat, {
+    ...(to ? { g: m.chat } : {}),
     t: 'm',
     id,
     body: m.body,
@@ -659,12 +746,12 @@ export function deleteStory(id: string) {
 
 // Wire
 
-// Sends due events; returns peers that got a new message (for push).
+// Sends due events; returns who got a new message and in which chat, as they see it (for push).
 let flushing = false;
-export async function flush(tr: Transport): Promise<string[]> {
+export async function flush(tr: Transport): Promise<[peer: string, chat: string][]> {
   if (flushing) return [];
   flushing = true;
-  const pinged = new Set<string>();
+  const pinged = new Map<string, string>();
   try {
     for (;;) {
       const rows = db.all<{ id: number; peer: string; ev: string }>('select * from outbox where due is null or due <= ? order by id limit 50', clock());
@@ -680,15 +767,15 @@ export async function flush(tr: Transport): Promise<string[]> {
       for (const r of rows) {
         const ev: Ev = JSON.parse(r.ev);
         if (ev.t !== 'm') continue;
-        if (!ev.quiet) pinged.add(r.peer);
+        if (!ev.quiet) pinged.set(`${r.peer} ${ev.g ?? me.id}`, r.peer);
         db.run('update messages set status = 1 where id = ? and status = 0', ev.id);
-        changed(r.peer);
+        changed(ev.g ?? r.peer);
       }
     }
   } finally {
     flushing = false;
   }
-  return [...pinged];
+  return [...pinged].map(([k, peer]) => [peer, k.split(' ')[1]]);
 }
 
 // Applies downloaded rows; every row is consumed, including ones that fail to open.
@@ -706,15 +793,21 @@ export async function receive(rows: Row[], tr: Transport) {
       continue;
     }
     const id = apply(row.sender, pub, ev);
-    if (id) delivered.set(row.sender, [...(delivered.get(row.sender) ?? []), id]);
+    const key = `${row.sender} ${ev.g ?? ''}`;
+    if (id) delivered.set(key, [...(delivered.get(key) ?? []), id]);
   }
-  for (const [peer, ids] of delivered) send(peer, { t: 's', ids, s: 2 });
+  // Straight to the sender, also in a group: only they need to know.
+  for (const [key, ids] of delivered) {
+    const [peer, g] = key.split(' ');
+    send(peer, { t: 's', ids, s: 2, ...(g ? { g } : {}) });
+  }
 }
 
 const KINDS: Kind[] = ['text', 'image', 'file', 'voice', 'sticker', 'gif', 'location'];
 
 function apply(from: string, pub: string, ev: Ev): string | void {
   const c = contact(from);
+  if (ev.g) return applyGroup(from, ev.g, ev);
   if (ev.t === 'hi') {
     if (!c) db.run("insert into contacts (id, label, pub, push, state, created) values (?, 'New contact', ?, ?, 'in', ?)", from, pub, ev.push ?? null, clock());
     else if (c.state === 'out' || c.state === 'ok') {
@@ -729,15 +822,62 @@ function apply(from: string, pub: string, ev: Ev): string | void {
     return changed(from);
   }
   if (c.state !== 'ok') return;
+  return applyChat(from, from, ev, c.label);
+}
+
+// Group events: the group must exist here with them in it. Rosters only come from the group's owner,
+// who must be one of your contacts the first time.
+function applyGroup(from: string, g: string, ev: Ev): string | void {
+  const grp = contact(g);
+  if (ev.t === 'gc') {
+    if (grp ? grp.owner !== from : contact(from)?.state !== 'ok' || !ev.members.some((m) => m.id === from)) return;
+    const mine = ev.members.some((m) => m.id === me.id);
+    if (!grp) {
+      if (!mine) return;
+      db.run(
+        "insert into contacts (id, label, pub, state, created, members, owner) values (?, ?, ?, 'ok', ?, ?, ?)",
+        g,
+        ev.name,
+        g,
+        clock(),
+        JSON.stringify(ev.members),
+        from,
+      );
+      sys(g, `${memberName(from)} added you`);
+    } else {
+      const had = new Set(membersOf(g).map((m) => m.id));
+      roster(g, ev.members, ev.name);
+      const joined = ev.members.filter((m) => !had.has(m.id) && m.id !== me.id).map((m) => memberName(m.id));
+      if (joined.length) sys(g, `${memberName(from)} added ${joined.join(', ')}`);
+      if (had.has(me.id) && !mine) sys(g, `${memberName(from)} removed you`);
+    }
+    return changed(g);
+  }
+  if (!grp?.members || !membersOf(g).some((m) => m.id === from)) return;
+  if (ev.t === 'gl') {
+    roster(
+      g,
+      membersOf(g).filter((m) => m.id !== from),
+    );
+    sys(g, `${memberName(from)} left`);
+    return changed(g);
+  }
+  return applyChat(from, g, ev, memberName(from));
+}
+
+// Message events for a chat: one-to-one (chat is the sender) or a group.
+function applyChat(from: string, chat: string, ev: Ev, name: string): string | void {
   const m = 'id' in ev ? message(ev.id) : undefined;
-  const ours = m && m.chat === from;
+  const ours = m && m.chat === chat;
+  // Only whoever wrote a message may edit or delete it.
+  const theirs = ours && !m.mine && (m.author ?? m.chat) === from;
   switch (ev.t) {
     case 'm':
       if (!m)
         db.run(
-          'insert into messages (id, chat, mine, kind, body, reply, status, ttl, ts, meta, once) values (?, ?, 0, ?, ?, ?, 2, ?, ?, ?, ?)',
+          'insert into messages (id, chat, mine, kind, body, reply, status, ttl, ts, meta, once, author) values (?, ?, 0, ?, ?, ?, 2, ?, ?, ?, ?, ?)',
           ev.id,
-          from,
+          chat,
           KINDS.includes(ev.kind ?? 'text') ? (ev.kind ?? 'text') : 'text',
           ev.body,
           ev.reply ?? null,
@@ -745,14 +885,15 @@ function apply(from: string, pub: string, ev: Ev): string | void {
           ev.ts,
           ev.meta ? JSON.stringify({ ...ev.meta, local: undefined }) : null,
           ev.once === 2 ? 2 : ev.once ? 1 : 0,
+          chat === from ? null : from,
         );
-      changed(from);
+      changed(chat);
       return ev.id;
     case 'e':
-      if (ours && !m.mine && !m.gone) db.run('update messages set body = ?, edited = ? where id = ?', ev.body, ev.ts, ev.id);
+      if (theirs && !m.gone) db.run('update messages set body = ?, edited = ? where id = ?', ev.body, ev.ts, ev.id);
       break;
     case 'd':
-      if (ours && !m.mine) db.run("update messages set gone = 1, body = '', reacts = '{}', meta = null, pin = 0 where id = ?", ev.id);
+      if (theirs) db.run("update messages set gone = 1, body = '', reacts = '{}', meta = null, pin = 0 where id = ?", ev.id);
       break;
     case 'r':
       if (ours && !m.gone) {
@@ -772,22 +913,27 @@ function apply(from: string, pub: string, ev: Ev): string | void {
       if (ours && !m.gone) db.run('update messages set pin = ? where id = ?', ev.on ? 1 : 0, ev.id);
       break;
     case 'lp':
-      if (ours && !m.mine && !m.gone) patchMeta(ev.id, { link: ev.link });
+      if (theirs && !m.gone) patchMeta(ev.id, { link: ev.link });
       break;
     case 's':
       for (const id of ev.ids) {
         const mm = message(id);
-        if (!mm?.mine || mm.chat !== from || mm.status >= ev.s) continue;
+        if (!mm?.mine || mm.chat !== chat || mm.status >= ev.s) continue;
         if (ev.s === 3 && mm.ttl === -1) db.run('delete from messages where id = ?', id);
         else db.run('update messages set status = ?, exp = ? where id = ?', ev.s, ev.s === 3 && mm.ttl > 0 ? clock() + mm.ttl * 1000 : mm.exp, id);
       }
       break;
     case 'ttl':
-      db.run('update contacts set ttl = ? where id = ?', ev.ttl, from);
-      sys(from, ev.ttl ? `${c.label} set disappearing messages to ${ttlLabel(ev.ttl)}` : `${c.label} turned off disappearing messages`);
+      db.run('update contacts set ttl = ? where id = ?', ev.ttl, chat);
+      sys(chat, ev.ttl ? `${name} set disappearing messages to ${ttlLabel(ev.ttl)}` : `${name} turned off disappearing messages`);
       break;
     case 'push':
-      db.run('update contacts set push = ? where id = ?', ev.push, from);
+      if (chat === from) db.run('update contacts set push = ? where id = ?', ev.push, from);
+      else
+        roster(
+          chat,
+          membersOf(chat).map((x) => (x.id === from ? { ...x, push: ev.push } : x)),
+        );
       break;
     case 'st':
       if (ev.exp > clock() && ev.exp - ev.ts <= DAY && (ev.kind === 'image' || ev.kind === 'text'))
@@ -813,5 +959,5 @@ function apply(from: string, pub: string, ev: Ev): string | void {
       changed(STORIES);
       break;
   }
-  changed(from);
+  changed(chat);
 }
