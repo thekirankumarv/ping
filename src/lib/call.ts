@@ -56,11 +56,20 @@ const get = () => useCall.getState();
 // ponytail: shared public TURN, no SLA; run coturn or a paid TURN if calls still fail to connect.
 const ICE = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-  {
-    urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
+  ...(process.env.EXPO_PUBLIC_TURN_USER
+    ? [
+        {
+          urls: [
+            'turn:global.relay.metered.ca:80',
+            'turn:global.relay.metered.ca:80?transport=tcp',
+            'turn:global.relay.metered.ca:443',
+            'turns:global.relay.metered.ca:443?transport=tcp',
+          ],
+          username: process.env.EXPO_PUBLIC_TURN_USER,
+          credential: process.env.EXPO_PUBLIC_TURN_PASS,
+        },
+      ]
+    : []),
 ];
 const RING_MS = 45_000;
 let pc: RTCPeerConnection | null = null;
