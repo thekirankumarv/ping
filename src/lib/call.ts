@@ -220,9 +220,19 @@ export const flipCamera = () =>
 
 function log(c: Call, why: string) {
   const kind = c.video ? 'Video call' : 'Voice call';
-  if (c.started) return core.logCall(c.peer, `${kind} · ${duration((Date.now() - c.started) / 1000)}`, c.outgoing);
-  if (c.outgoing) return core.logCall(c.peer, `${kind} · ${why === 'Declined' ? 'Declined' : why === 'Busy' ? 'Busy' : 'No answer'}`, true);
-  core.logCall(c.peer, `Missed ${kind.toLowerCase()}`, false);
+  const info = { video: c.video, out: c.outgoing };
+  if (c.started) {
+    const dur = Math.round((Date.now() - c.started) / 1000);
+    return core.logCall(c.peer, `${kind} · ${duration(dur)}`, { ...info, outcome: 'done', dur });
+  }
+  if (c.outgoing) {
+    const outcome = why === 'Declined' ? 'declined' : why === 'Busy' ? 'busy' : 'no-answer';
+    return core.logCall(c.peer, `${kind} · ${why === 'Declined' ? 'Declined' : why === 'Busy' ? 'Busy' : 'No answer'}`, { ...info, outcome });
+  }
+  core.logCall(c.peer, why === 'Declined' ? `${kind} · Declined` : `Missed ${kind.toLowerCase()}`, {
+    ...info,
+    outcome: why === 'Declined' ? 'declined' : 'missed',
+  });
 }
 
 function finish(note: string, tell: boolean, why: 'hangup' | 'decline' | 'busy' = 'hangup') {

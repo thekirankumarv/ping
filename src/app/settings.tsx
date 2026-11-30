@@ -39,6 +39,7 @@ const sample = (id: string, mine: 0 | 1, body: string, extra: Partial<core.Msg> 
   meta: null,
   once: 0,
   pin: 0,
+  author: null,
   ...extra,
 });
 const PREVIEW = [sample('a', 0, 'Did you push the fix? 👀'), sample('b', 1, 'Yes, **deployed**.\n- [x] tests\n- [ ] changelog', { reacts: '{"x":"🔥"}' })];

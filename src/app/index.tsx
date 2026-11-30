@@ -204,8 +204,13 @@ export default function Chats() {
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState<core.ChatRow | null>(null);
+  const [filter, setFilter] = useState<'all' | 'unread' | 'groups'>('all');
   const requests = all.filter((c) => c.state === 'in');
-  const list = all.filter((c) => c.state !== 'in' && (!q || c.label.toLowerCase().includes(q.toLowerCase())));
+  const hasGroups = all.some((c) => c.members);
+  const show = filter === 'groups' && !hasGroups ? 'all' : filter;
+  const list = all.filter(
+    (c) => c.state !== 'in' && (!q || c.label.toLowerCase().includes(q.toLowerCase())) && (show === 'all' || (show === 'unread' ? c.unread > 0 : !!c.members)),
+  );
   const hits = useLive(() => (q.trim().length > 1 ? core.search(q.trim()) : []), q);
   const label = (id: string) => all.find((c) => c.id === id)?.label ?? '';
 
@@ -237,18 +242,47 @@ export default function Chats() {
                 </Animated.Text>
               )}
             </View>
+            <IconBtn name="call-outline" label="Calls" onPress={() => router.push('/calls')} />
             <IconBtn name="search" label="Search" onPress={() => setSearching(true)} />
             <IconBtn name="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
           </>
         )}
       </View>
 
+      {!searching && (
+        <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 6 }}>
+          {(
+            [
+              ['all', 'All'],
+              ['unread', `Unread${all.some((c) => c.unread) ? ` ${all.filter((c) => c.unread).length}` : ''}`],
+              ...(hasGroups ? ([['groups', 'Groups']] as const) : []),
+            ] as const
+          ).map(([k, text]) => (
+            <Pressable
+              key={k}
+              onPress={() => (tap(), setFilter(k))}
+              accessibilityState={{ selected: show === k }}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 7,
+                borderRadius: 999,
+                backgroundColor: show === k ? t.accentDim : t.surface,
+                borderWidth: 1,
+                borderColor: show === k ? t.accent : t.line,
+              }}
+            >
+              <Text style={{ color: show === k ? t.accent : t.sub, fontWeight: '700', fontSize: 13.5 }}>{text}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
       <FlashList
         data={list}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => <ChatRow c={item} onMenu={setMenu} />}
         ListHeaderComponent={
-          !q ? (
+          !q && show === 'all' ? (
             <>
               <Stories />
               {requests.map((c) => (
@@ -280,7 +314,9 @@ export default function Chats() {
           ) : null
         }
         ListEmptyComponent={
-          !requests.length && !q ? (
+          show === 'unread' && !q ? (
+            <Empty icon="checkmark-done-outline" title="All caught up" text="No unread chats." />
+          ) : !requests.length && !q ? (
             <Empty
               icon="chatbubbles-outline"
               title="No chats yet"

@@ -27,6 +27,9 @@ export type Contact = {
   hide: 0 | 1;
   // Show their messages, with a reply box, in notifications on this phone.
   preview: 0 | 1;
+  // Groups are chats too: JSON roster of members (null for a person), and who created it.
+  members: string | null;
+  owner: string | null;
 };
 export type Kind = 'text' | 'sys' | 'call' | 'image' | 'file' | 'voice';
 export type Link = { url: string; title?: string; desc?: string; site?: string; thumb?: string };
@@ -49,7 +52,9 @@ export type Meta = {
   cleared?: boolean;
   link?: Link;
   bg?: string;
+  call?: CallInfo;
 };
+export type CallInfo = { video: boolean; out: boolean; outcome: 'done' | 'missed' | 'declined' | 'no-answer' | 'busy'; dur?: number };
 // status: 0 sending, 1 sent, 2 delivered, 3 read.
 export type Msg = {
   id: string;
@@ -70,6 +75,8 @@ export type Msg = {
   // Views allowed: 0 unlimited, 1 view once, 2 view twice.
   once: 0 | 1 | 2;
   pin: 0 | 1;
+  // Group messages: who wrote it. Null in one-to-one chats.
+  author: string | null;
 };
 
 type Wire = { kind?: Kind; meta?: Meta; once?: 1 | 2; quiet?: 1 };
@@ -128,11 +135,14 @@ const COLUMNS: Record<string, [string, string][]> = {
     ['shots', 'integer not null default 0'],
     ['hide', 'integer not null default 0'],
     ['preview', 'integer not null default 0'],
+    ['members', 'text'],
+    ['owner', 'text'],
   ],
   messages: [
     ['meta', 'text'],
     ['once', 'integer not null default 0'],
     ['pin', 'integer not null default 0'],
+    ['author', 'text'],
   ],
   outbox: [
     ['due', 'integer'],
@@ -229,7 +239,8 @@ export function setStoryHidden(id: string, hide: boolean) {
   db.run('update contacts set hide = ? where id = ?', hide ? 1 : 0, id);
   changed(id);
 }
-export const connected = () => db.all<{ id: string }>("select id from contacts where state = 'ok' and id != ?", me.id).map((r) => r.id);
+// People only: groups live in contacts too, with a roster in members.
+export const connected = () => db.all<{ id: string }>("select id from contacts where state = 'ok' and id != ? and members is null", me.id).map((r) => r.id);
 export const blocked = () => db.all<Contact>("select * from contacts where state = 'blocked'");
 export const starred = (chat: string) => db.all<Msg>('select * from messages where chat = ? and star = 1 order by ts desc', chat);
 export const pinned = (chat: string) => db.all<Msg>('select * from messages where chat = ? and pin = 1 and gone = 0 order by ts desc', chat);
@@ -365,11 +376,46 @@ export function setPush(push: string | null) {
 
 // Messages
 
-function sys(chat: string, body: string, kind: Kind = 'sys', mine = 0) {
-  db.run('insert into messages (id, chat, mine, kind, body, status, ts) values (?, ?, ?, ?, ?, 3, ?)', newId(), chat, mine, kind, body, clock());
+function sys(chat: string, body: string, kind: Kind = 'sys', mine = 0, meta?: Meta) {
+  db.run(
+    'insert into messages (id, chat, mine, kind, body, status, ts, meta) values (?, ?, ?, ?, ?, 3, ?, ?)',
+    newId(),
+    chat,
+    mine,
+    kind,
+    body,
+    clock(),
+    meta ? JSON.stringify(meta) : null,
+  );
   changed(chat);
 }
-export const logCall = (chat: string, body: string, mine: boolean) => sys(chat, body, 'call', mine ? 1 : 0);
+export const logCall = (chat: string, body: string, call: CallInfo) => sys(chat, body, 'call', call.out ? 1 : 0, { call });
+
+// Call history, newest first. Calls from before 1.0.6 carry only their text, so read that.
+export type CallRow = Msg & { label: string; pub: string };
+export const calls = () =>
+  db.all<CallRow>("select m.*, c.label, c.pub from messages m join contacts c on c.id = m.chat where m.kind = 'call' order by m.ts desc");
+export function callInfo(m: Msg): CallInfo {
+  const known = metaOf(m).call;
+  if (known) return known;
+  const b = m.body.toLowerCase();
+  const outcome = b.startsWith('missed')
+    ? 'missed'
+    : b.includes('declined')
+      ? 'declined'
+      : b.includes('no answer')
+        ? 'no-answer'
+        : b.includes('busy')
+          ? 'busy'
+          : 'done';
+  return { video: b.includes('video'), out: !!m.mine, outcome };
+}
+// Removes calls from history, and their line in the chat. No ids clears all.
+export function deleteCalls(ids?: string[]) {
+  const rows = ids ? ids.map(message).filter((m): m is Msg => m?.kind === 'call') : db.all<Msg>("select * from messages where kind = 'call'");
+  for (const m of rows) db.run('delete from messages where id = ?', m.id);
+  for (const chat of new Set(rows.map((m) => m.chat))) changed(chat);
+}
 
 type SendOpts = { reply?: string | null; ttl?: number; quiet?: boolean; at?: number; once?: 0 | 1 | 2 };
 
