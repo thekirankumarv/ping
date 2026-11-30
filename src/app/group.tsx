@@ -2,9 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../components/Avatar';
-import { Btn, Empty, haptic, Header, tap } from '../components/ui';
+import { Empty, haptic, Header, tap } from '../components/ui';
 import * as core from '../lib/core';
 import { useLive } from '../lib/db';
 import { useT } from '../lib/theme';
@@ -12,7 +11,6 @@ import { useT } from '../lib/theme';
 // New group, or (with ?add=<group>) more people for an existing one. Only your own contacts can be added.
 export default function NewGroup() {
   const t = useT();
-  const ins = useSafeAreaInsets();
   const { add } = useLocalSearchParams<{ add?: string }>();
   const already = new Set(add ? core.membersOf(add).map((m) => m.id) : []);
   const people = useLive(() => core.connected().map((id) => core.contact(id)!), '').filter((c) => !already.has(c.id));
@@ -30,7 +28,33 @@ export default function NewGroup() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Header title={add ? 'Add members' : 'New group'} sub={picked.length ? `${picked.length} selected` : undefined} back />
+      <Header
+        title={add ? 'Add members' : 'New group'}
+        back
+        right={
+          ready ? (
+            <Pressable
+              onPress={done}
+              accessibilityLabel={add ? 'Add' : 'Create group'}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderRadius: 999,
+                backgroundColor: t.accent,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Ionicons name="checkmark" size={18} color={t.onAccent} />
+              <Text style={{ color: t.onAccent, fontWeight: '800' }}>
+                {add ? 'Add' : 'Create'} · {picked.length}
+              </Text>
+            </Pressable>
+          ) : null
+        }
+      />
       {!add && (
         <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
           <TextInput
@@ -46,7 +70,7 @@ export default function NewGroup() {
         </View>
       )}
       {people.length ? (
-        <ScrollView contentContainerStyle={{ paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           {people.map((c) => {
             const on = picked.includes(c.id);
             return (
@@ -77,9 +101,6 @@ export default function NewGroup() {
           text={add ? 'All your contacts are in this group.' : 'Connect with people first, then make a group with them.'}
         />
       )}
-      <View style={{ position: 'absolute', left: 16, right: 16, bottom: ins.bottom + 16 }}>
-        <Btn label={add ? 'Add' : 'Create group'} icon={add ? 'person-add-outline' : 'people-outline'} disabled={!ready} onPress={done} />
-      </View>
     </View>
   );
 }
