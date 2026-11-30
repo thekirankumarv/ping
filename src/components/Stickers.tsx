@@ -104,7 +104,13 @@ export function StickerSheet({ visible, onClose, onPick }: { visible: boolean; o
                   onPress={() => (tap(), fetchGif(g, onPick))}
                   onLongPress={() => (haptic.medium(), fetchGif(g, (uri) => addSticker(uri, true).then(() => toast('Added to favourites', 'star'))))}
                   accessibilityLabel="GIF"
-                  style={{ width: (Math.min(width, 520) - 40 - 6) / 2, height: 110, borderRadius: 10, overflow: 'hidden', backgroundColor: t.surface2 }}
+                  style={{
+                    width: Math.floor((Math.min(width, 520) - 40 - 6) / 2),
+                    height: 110,
+                    borderRadius: 10,
+                    overflow: 'hidden',
+                    backgroundColor: t.surface2,
+                  }}
                 >
                   <Image source={{ uri: g.thumb }} contentFit="cover" autoplay style={{ flex: 1, opacity: getting === g.id ? 0.4 : 1 }} />
                   {getting === g.id && <ActivityIndicator color="#fff" style={{ position: 'absolute', inset: 0 }} />}

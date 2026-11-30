@@ -245,7 +245,7 @@ Built and tested on the emulator against a live test peer:
 Not built:
 
 - Decoy PIN (the app lock uses the phone's own fingerprint or PIN).
-- Picture-in-picture during calls; call audio over a TURN relay (STUN only, so some strict networks will not connect).
+- Picture-in-picture during calls.
 - Particle dissolve effect (messages fade out instead).
 - Backups do not include photos or files.
 
