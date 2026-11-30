@@ -31,7 +31,7 @@ const ChatRow = memo(function ChatRow({ c, onMenu }: { c: core.ChatRow; onMenu: 
         : 'Say hi 👋'
     : m.kind === 'sys' || m.kind === 'call'
       ? m.body
-      : `${m.mine && !m.gone && c.id !== core.myId() ? 'You: ' : ''}${core.summary(m)}`;
+      : `${m.mine && !m.gone && c.id !== core.myId() ? 'You: ' : c.members && !m.gone ? `${core.memberName(m.author)}: ` : ''}${core.summary(m)}`;
   const tick =
     m?.mine && !m.gone && m.kind !== 'call' && c.id !== core.myId()
       ? m.status === 0
@@ -204,6 +204,7 @@ export default function Chats() {
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState<core.ChatRow | null>(null);
+  const [plus, setPlus] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread' | 'groups'>('all');
   const requests = all.filter((c) => c.state === 'in');
   const hasGroups = all.some((c) => c.members);
@@ -332,8 +333,8 @@ export default function Chats() {
       {!searching && (
         <Animated.View entering={ZoomIn.delay(150).duration(250)} style={{ position: 'absolute', right: 20, bottom: ins.bottom + 24 }}>
           <Pressable
-            onPress={() => (tap(), router.push('/add'))}
-            accessibilityLabel="Connect with someone"
+            onPress={() => (tap(), setPlus(true))}
+            accessibilityLabel="New chat or group"
             style={({ pressed }) => ({
               width: 60,
               height: 60,
@@ -355,11 +356,34 @@ export default function Chats() {
         </Animated.View>
       )}
 
+      <Sheet visible={plus} onClose={() => setPlus(false)} title="Start">
+        {(
+          [
+            ['qr-code-outline', 'Connect with someone', 'Share your code or scan theirs', '/add'],
+            ['people-outline', 'New group', 'With people you’re connected to', '/group'],
+          ] as const
+        ).map(([icon, text, sub, to]) => (
+          <Pressable
+            key={to}
+            onPress={() => (setPlus(false), router.push(to))}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}
+          >
+            <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: t.accentDim, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name={icon} size={21} color={t.accent} />
+            </View>
+            <View>
+              <Text style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>{text}</Text>
+              <Text style={{ color: t.sub, fontSize: 13 }}>{sub}</Text>
+            </View>
+          </Pressable>
+        ))}
+      </Sheet>
+
       <Sheet visible={!!menu} onClose={() => setMenu(null)} title={menu?.label}>
         {menu &&
           (
             [
-              ['person-circle-outline', 'Contact info', () => router.push(`/contact/${menu.id}`)],
+              ['person-circle-outline', menu.members ? 'Group info' : 'Contact info', () => router.push(`/contact/${menu.id}`)],
               [
                 'brush-outline',
                 'Clear chat',
@@ -372,7 +396,7 @@ export default function Chats() {
               ],
             ] as const
           )
-            .filter(([icon]) => menu.id !== core.myId() || icon !== 'trash-outline')
+            .filter(([icon]) => (menu.id !== core.myId() && !menu.members) || icon !== 'trash-outline')
             .map(([icon, text, go]) => (
               <Pressable
                 key={text}

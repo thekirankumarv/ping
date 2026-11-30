@@ -13,6 +13,9 @@ import { AlbumBody, FileBody, ImageBody, LinkCard, OnceBody, StickerBody, VoiceB
 import { haptic } from './ui';
 
 const LONG = 1200;
+// Each group member's name keeps one colour.
+const NAME_COLORS = ['#FF7F50', '#38D6FF', '#A98BFF', '#3FE6B0', '#FFB547', '#FF5FA2', '#6CF59A', '#4F9BFF'];
+const nameColor = (name: string) => NAME_COLORS[[...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % NAME_COLORS.length];
 const REPLY_AT = 64;
 const ease = Easing.out(Easing.cubic);
 
@@ -25,6 +28,8 @@ type Props = {
   // Photos sent together, oldest first; this bubble stands for all of them.
   album?: Msg[];
   quotedName: string;
+  // Group chats: who wrote it, on the first of their messages in a row.
+  author?: string;
   flash: boolean;
   fresh: boolean;
   scheduled: boolean;
@@ -153,6 +158,14 @@ export const Bubble = memo(function Bubble(p: Props) {
             ]}
           >
             {on && !p.flash && <LinearGradient colors={t.grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+            {!!p.author && (
+              <Text
+                numberOfLines={1}
+                style={{ color: nameColor(p.author), fontSize: 13, fontWeight: '800', marginBottom: 2, paddingHorizontal: bare || tight ? 6 : 0 }}
+              >
+                {p.author}
+              </Text>
+            )}
             {p.quoted !== undefined && m.reply && (
               <Pressable
                 onPress={() => p.onJump(m.reply!)}

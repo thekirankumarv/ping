@@ -33,7 +33,10 @@ export default function ContactInfo() {
   const [timer, setTimer] = useState(false);
   const [safety, setSafety] = useState(false);
   if (!c) return <Screen>{null}</Screen>;
-  const number = safetyNumber(unb64(myPub), unb64(c.pub));
+  const group = !!c.members;
+  const owner = group && c.owner === core.myId();
+  const member = !group || core.inGroup(id);
+  const number = group ? '' : safetyNumber(unb64(myPub), unb64(c.pub));
   const self = core.isSelf(id);
   const photos = media.filter((m) => m.kind === 'image' && core.metaOf(m).local);
   const files = media.filter((m) => m.kind === 'file');
@@ -45,7 +48,19 @@ export default function ContactInfo() {
         <Avatar seed={c.pub} label={c.label} size={108} online={peer.online} self={self} ring={self ? null : ring} story={id} />
         <Pressable
           disabled={self}
-          onPress={() => ask('Rename', 'Only you see this name.', 'Save', (v) => v.trim() && core.rename(id, v.trim()), { placeholder: c.label })}
+          onPress={() =>
+            group
+              ? ask(
+                  'Group name',
+                  owner ? 'Everyone in the group sees this name.' : 'Only you see this name.',
+                  'Save',
+                  (v) => v.trim() && core.renameGroup(id, v.trim()),
+                  {
+                    placeholder: c.label,
+                  },
+                )
+              : ask('Rename', 'Only you see this name.', 'Save', (v) => v.trim() && core.rename(id, v.trim()), { placeholder: c.label })
+          }
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={{ color: t.text, fontSize: 28, fontWeight: '900', letterSpacing: -0.8 }}>{c.label}</Text>
@@ -53,7 +68,17 @@ export default function ContactInfo() {
           </View>
         </Pressable>
         <Text style={{ color: peer.online ? t.accent : t.sub, fontWeight: '600' }}>
-          {self ? 'Only on this phone' : peer.online ? 'online' : peer.seen ? lastSeen(peer.seen) : c.state === 'blocked' ? 'blocked' : 'connected'}
+          {group
+            ? `Group · ${core.membersOf(id).length} ${core.membersOf(id).length === 1 ? 'member' : 'members'}`
+            : self
+              ? 'Only on this phone'
+              : peer.online
+                ? 'online'
+                : peer.seen
+                  ? lastSeen(peer.seen)
+                  : c.state === 'blocked'
+                    ? 'blocked'
+                    : 'connected'}
         </Text>
       </Animated.View>
 
@@ -101,10 +126,42 @@ export default function ContactInfo() {
         </>
       )}
 
+      {group && (
+        <>
+          <Section title="Members" />
+          <Card>
+            {owner && member && <Row icon="person-add-outline" title="Add members" onPress={() => router.push({ pathname: '/group', params: { add: id } })} />}
+            {core
+              .membersOf(id)
+              .sort((a, b) => (a.id === core.myId() ? -1 : b.id === core.myId() ? 1 : 0))
+              .map((m) => (
+                <Row
+                  key={m.id}
+                  icon={m.id === c.owner ? 'star-outline' : 'person-outline'}
+                  title={core.memberName(m.id)}
+                  sub={m.id === c.owner ? 'Group owner' : undefined}
+                  onPress={
+                    owner && m.id !== core.myId()
+                      ? () =>
+                          confirm(
+                            `Remove ${core.memberName(m.id)}?`,
+                            'They stop getting this group’s messages.',
+                            'Remove',
+                            () => core.setMembers(id, [], [m.id]),
+                            true,
+                          )
+                      : undefined
+                  }
+                />
+              ))}
+          </Card>
+        </>
+      )}
+
       <Section title="Chat" />
       <Card>
         {!self && <Row icon="timer-outline" title="Disappearing messages" sub={ttlLabel(c.ttl)} onPress={() => setTimer(true)} />}
-        {!self && (
+        {!self && !group && (
           <Row
             icon="shield-checkmark-outline"
             iconColor={t.green}
@@ -206,7 +263,33 @@ export default function ContactInfo() {
           title="Clear chat"
           onPress={() => confirm('Clear this chat?', 'Messages are removed from this phone only.', 'Clear', () => core.clearChat(id), true)}
         />
-        {self ? null : c.state === 'blocked' ? (
+        {group ? (
+          member ? (
+            <Row
+              icon="exit-outline"
+              title="Leave group"
+              danger
+              onPress={() =>
+                confirm('Leave this group?', 'You stop getting its messages. The chat stays until you delete it.', 'Leave', () => core.leaveGroup(id), true)
+              }
+            />
+          ) : (
+            <Row
+              icon="trash-outline"
+              title="Delete group"
+              danger
+              onPress={() =>
+                confirm(
+                  'Delete this group?',
+                  'Its messages are removed from this phone.',
+                  'Delete',
+                  () => (core.removeContact(id), router.dismissTo('/')),
+                  true,
+                )
+              }
+            />
+          )
+        ) : self ? null : c.state === 'blocked' ? (
           <Row icon="hand-left-outline" title="Unblock" onPress={() => (core.unblock(id), toast('Unblocked'))} />
         ) : (
           <Row
@@ -216,7 +299,7 @@ export default function ContactInfo() {
             onPress={() => confirm(`Block ${c.label}?`, 'You won’t receive their messages.', 'Block', () => core.block(id), true)}
           />
         )}
-        {!self && (
+        {!self && !group && (
           <Row
             icon="trash-outline"
             title="Delete contact"

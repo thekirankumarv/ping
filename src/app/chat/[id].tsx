@@ -118,7 +118,15 @@ function Chat() {
     const bare = (m: core.Msg) => m.kind === 'image' && !m.once && !m.gone && !m.body && !m.reply;
     for (let i = 0; i < msgs.length;) {
       let j = i + 1;
-      while (j < msgs.length && bare(msgs[i]) && bare(msgs[j]) && msgs[j].mine === msgs[i].mine && msgs[j - 1].ts - msgs[j].ts < ALBUM_MS) j++;
+      while (
+        j < msgs.length &&
+        bare(msgs[i]) &&
+        bare(msgs[j]) &&
+        msgs[j].mine === msgs[i].mine &&
+        msgs[j].author === msgs[i].author &&
+        msgs[j - 1].ts - msgs[j].ts < ALBUM_MS
+      )
+        j++;
       if (j - i > 1) {
         lead.set(msgs[i].id, msgs.slice(i, j).reverse());
         for (const m of msgs.slice(i + 1, j)) hidden.add(m.id);
@@ -148,18 +156,28 @@ function Chat() {
 
   if (!c) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
 
+  const group = !!c.members;
+  const member = !group || core.inGroup(id);
   const status = self
     ? 'Only on this phone'
-    : peer.typing
-      ? 'typing…'
-      : peer.online
-        ? 'online'
-        : peer.seen
-          ? lastSeen(peer.seen, now)
-          : c.state === 'out'
-            ? 'request sent'
-            : '';
-  const nameOf = (m: core.Msg) => (m.mine ? 'You' : c.label);
+    : group
+      ? member
+        ? core
+            .membersOf(id)
+            .map((x) => core.memberName(x.id))
+            .sort((a, b) => (a === 'You' ? 1 : b === 'You' ? -1 : a.localeCompare(b)))
+            .join(', ')
+        : 'You’re not in this group'
+      : peer.typing
+        ? 'typing…'
+        : peer.online
+          ? 'online'
+          : peer.seen
+            ? lastSeen(peer.seen, now)
+            : c.state === 'out'
+              ? 'request sent'
+              : '';
+  const nameOf = (m: core.Msg) => (m.mine ? 'You' : group ? core.memberName(m.author) : c.label);
   const toBottom = () => list.current?.scrollToOffset({ offset: 0, animated: true });
   const opts = () => ({ reply: reply?.id });
   const sent = () => {
@@ -239,10 +257,12 @@ function Chat() {
             )}
           </View>
         </Pressable>
-        {c.state === 'ok' && !self && (
+        {c.state === 'ok' && !self && member && (
           <>
-            <IconBtn name="videocam-outline" label="Video call" onPress={() => router.push({ pathname: '/call/[id]', params: { id, video: '1' } })} />
-            <IconBtn name="call-outline" label="Voice call" onPress={() => router.push({ pathname: '/call/[id]', params: { id } })} />
+            {!group && (
+              <IconBtn name="videocam-outline" label="Video call" onPress={() => router.push({ pathname: '/call/[id]', params: { id, video: '1' } })} />
+            )}
+            {!group && <IconBtn name="call-outline" label="Voice call" onPress={() => router.push({ pathname: '/call/[id]', params: { id } })} />}
             <IconBtn
               name={c.ttl ? 'timer' : 'timer-outline'}
               color={c.ttl ? t.accent : t.text}
@@ -308,6 +328,7 @@ function Chat() {
               m.kind !== 'sys' &&
               m.kind !== 'call' &&
               a.mine === m.mine &&
+              a.author === m.author &&
               Math.abs(a.ts - m.ts) < JOIN_MS &&
               sameDay(a.ts, m.ts);
             const newDay = !older || !sameDay(older.ts, m.ts);
@@ -339,6 +360,7 @@ function Chat() {
                   quoted={q}
                   album={album}
                   quotedName={q ? nameOf(q) : ''}
+                  author={group && !m.mine && !(!newDay && near(older)) ? core.memberName(m.author) : undefined}
                   flash={flash === m.id}
                   fresh={m.ts > opened}
                   scheduled={later.has(m.id)}
@@ -384,7 +406,7 @@ function Chat() {
           </Animated.View>
         )}
 
-        {c.state === 'ok' ? (
+        {c.state === 'ok' && member ? (
           <Composer
             ref={composer}
             draft={c.draft ?? ''}
@@ -426,6 +448,8 @@ function Chat() {
                   onPress={() => ask('Name this contact', 'Only you see this name.', 'Accept', (v) => core.accept(id, v.trim() || 'Friend'))}
                 />
               </>
+            ) : group ? (
+              <Text style={{ color: t.sub, textAlign: 'center', lineHeight: 20 }}>You’re no longer in this group. You can still read it.</Text>
             ) : c.state === 'out' ? (
               <Text style={{ color: t.sub, textAlign: 'center', lineHeight: 20 }}>Request sent. You can chat once {c.label} accepts.</Text>
             ) : (
